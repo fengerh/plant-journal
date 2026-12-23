@@ -4,7 +4,10 @@
 (function (global) {
   'use strict';
 
-  var echarts = global.echarts;
+  var ecLoading = false;
+  var ecFailed = false;
+  var ecWaiters = [];
+  var renderQueue = {};
   var instances = {};
   var observers = {};
   var resizeFrame = null;
@@ -14,12 +17,72 @@
   var SPLIT_COLOR = '#EEF3F1';
   var TEXT_COLOR = '#5B6B66';
 
+  // ECharts 约 1MB，首屏不加载；真正用到图表时才按需注入，空闲时再预加载
+  function ec() { return global.echarts || null; }
+
+  function linearGradient(x1, y1, x2, y2, stops) {
+    var E = ec();
+    return new E.graphic.LinearGradient(x1, y1, x2, y2, stops);
+  }
+
+  function handleEchartsFail() {
+    ecFailed = true;
+    ecLoading = false;
+    var waiters = ecWaiters; ecWaiters = [];
+    var queue = renderQueue; renderQueue = {};
+    var ids = Object.keys(queue);
+    waiters.forEach(function (fn) { try { fn(false); } catch (e) { /* noop */ } });
+    ids.forEach(function (id) {
+      emptyInto(id, '图表组件加载失败，请检查网络后刷新重试。');
+    });
+  }
+
+  function ensureEcharts(cb) {
+    if (ec()) { if (typeof cb === 'function') cb(true); return; }
+    if (typeof cb === 'function') ecWaiters.push(cb);
+    if (ecLoading) return;
+    // 上次失败后再次进入图表入口时允许重新尝试加载
+    ecFailed = false;
+    ecLoading = true;
+    var script = document.createElement('script');
+    script.src = 'vendor/echarts.min.js';
+    script.async = true;
+    script.onload = function () {
+      ecLoading = false;
+      if (!ec()) { handleEchartsFail(); return; }
+      var waiters = ecWaiters; ecWaiters = [];
+      var queue = renderQueue; renderQueue = {};
+      waiters.forEach(function (fn) { try { fn(true); } catch (e) { /* noop */ } });
+      Object.keys(queue).forEach(function (id) {
+        var item = queue[id];
+        try { item.fn.apply(null, item.args); } catch (err) {
+          console.error('[PJ] 图表渲染失败', err);
+        }
+      });
+      resizeAll();
+    };
+    script.onerror = function () { handleEchartsFail(); };
+    (document.head || document.documentElement).appendChild(script);
+  }
+
+  // 包装所有图表入口：ECharts 未就绪时按容器 id 入队（后一次覆盖前一次），加载完自动补渲染
+  function withEcharts(fn) {
+    return function () {
+      var args = arguments;
+      if (ec()) return fn.apply(null, args);
+      var id = args[0];
+      renderQueue[id] = { fn: fn, args: args };
+      ensureEcharts();
+    };
+  }
+
   function init(id) {
-    if (!echarts) return null;
+    var E = ec();
+    if (!E) return null;
     if (instances[id]) return instances[id];
     var el = document.getElementById(id);
     if (!el) return null;
-    var chart = echarts.init(el, null, { renderer: 'canvas' });
+    var chart = E.init(el, null, { renderer: 'canvas' });
     instances[id] = chart;
     if (global.ResizeObserver) {
       var ro = new ResizeObserver(function () {
@@ -99,7 +162,7 @@
         lineStyle: { width: 2.4, color: s.color },
         itemStyle: { color: s.color, borderColor: '#FFFFFF', borderWidth: 1.5 },
         areaStyle: data.series.length === 1 ? {
-          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+          color: linearGradient(0, 0, 0, 1, [
             { offset: 0, color: hexA(s.color, 0.22) },
             { offset: 1, color: hexA(s.color, 0.01) }
           ])
@@ -193,7 +256,7 @@
       lineStyle: { width: 2.4, color: '#DC2626' },
       itemStyle: { color: '#DC2626', borderColor: '#FFFFFF', borderWidth: 1.2 },
       areaStyle: {
-        color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+        color: linearGradient(0, 0, 0, 1, [
           { offset: 0, color: 'rgba(220,38,38,0.18)' },
           { offset: 1, color: 'rgba(220,38,38,0.01)' }
         ])
@@ -386,7 +449,7 @@
         lineStyle: { width: 2, color: '#2563EB' },
         itemStyle: { color: '#2563EB', borderColor: '#FFFFFF', borderWidth: 1.2 },
         areaStyle: {
-          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+          color: linearGradient(0, 0, 0, 1, [
             { offset: 0, color: 'rgba(37,99,235,0.16)' },
             { offset: 1, color: 'rgba(37,99,235,0.02)' }
           ])
@@ -400,7 +463,7 @@
         symbol: 'none',
         lineStyle: { width: 0, opacity: 0 },
         areaStyle: {
-          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+          color: linearGradient(0, 0, 0, 1, [
             { offset: 0, color: 'rgba(245,158,11,0.34)' },
             { offset: 1, color: 'rgba(245,158,11,0.10)' }
           ])
@@ -921,7 +984,7 @@
           lineStyle: { width: 2, color: '#2563EB' },
           itemStyle: { color: '#2563EB', borderColor: '#FFFFFF', borderWidth: 1.2 },
           areaStyle: {
-            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            color: linearGradient(0, 0, 0, 1, [
               { offset: 0, color: 'rgba(37,99,235,0.14)' },
               { offset: 1, color: 'rgba(37,99,235,0.02)' }
             ])
@@ -935,7 +998,7 @@
           symbol: 'none',
           lineStyle: { width: 0, opacity: 0 },
           areaStyle: {
-            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            color: linearGradient(0, 0, 0, 1, [
               { offset: 0, color: 'rgba(245,158,11,0.30)' },
               { offset: 1, color: 'rgba(245,158,11,0.08)' }
             ])
@@ -1165,20 +1228,36 @@
   }
 
   function resizeAll() {
+    if (!ec()) return;
     Object.keys(instances).forEach(function (k) {
       try { instances[k].resize(); } catch (e) { /* noop */ }
     });
   }
 
   global.PJCharts = {
-    renderInterval: renderInterval,
-    renderTemp: renderTemp,
-    renderEnvTemp: renderEnvTemp,
-    renderSunTrend: renderSunTrend,
-    renderEnvLevel: renderEnvLevel,
-    renderCityTrend: renderCityTrend,
-    renderTempMixed: renderTempMixed,
+    renderInterval: withEcharts(renderInterval),
+    renderTemp: withEcharts(renderTemp),
+    renderEnvTemp: withEcharts(renderEnvTemp),
+    renderSunTrend: withEcharts(renderSunTrend),
+    renderEnvLevel: withEcharts(renderEnvLevel),
+    renderCityTrend: withEcharts(renderCityTrend),
+    renderTempMixed: withEcharts(renderTempMixed),
     resizeAll: resizeAll,
-    dispose: dispose
+    dispose: dispose,
+    preload: ensureEcharts
   };
+
+  // 首屏渲染完成后再空闲预加载 ECharts（不阻塞首屏；不预加载也不影响使用）
+  function schedulePreload() {
+    if (typeof global.requestIdleCallback === 'function') {
+      global.requestIdleCallback(function () { ensureEcharts(); }, { timeout: 4000 });
+    } else {
+      setTimeout(function () { ensureEcharts(); }, 1500);
+    }
+  }
+  if (typeof global.addEventListener === 'function') {
+    global.addEventListener('load', schedulePreload);
+  } else {
+    setTimeout(schedulePreload, 1800);
+  }
 })(window);

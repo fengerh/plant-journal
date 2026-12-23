@@ -12,6 +12,24 @@
 </head>
 
 <body>
+  <p class="boot-notice" id="bootNotice">正在加载植物手账…</p>
+  <script>
+    (function () {
+      // 本地脚本加载失败时给出可见提示，避免手机上一直没有反应
+      window.addEventListener('error', function (e) {
+        var t = e && e.target;
+        if (t && t.tagName === 'SCRIPT') {
+          // 图表库是按需加载的，失败时由图表区域自己提示，不算启动脚本失败
+          if (t.src && t.src.indexOf('echarts.min.js') >= 0) return;
+          var box = document.getElementById('bootNotice');
+          if (!box) return;
+          box.hidden = false;
+          box.textContent = '部分脚本加载失败，请检查网络后刷新重试';
+          box.classList.add('is-error');
+        }
+      }, true);
+    })();
+  </script>
   <div class="app">
     <!-- ================= 桌面侧边栏 ================= -->
     <aside class="sidebar">
@@ -1472,14 +1490,13 @@
 
   <div class="toast-host" id="toastHost" aria-live="polite"></div>
 
-  <script src="vendor/echarts.min.js"></script>
-  <script src="db.js"></script>
-  <script src="photo.js"></script>
-  <script src="analytics.js"></script>
-  <script src="charts.js"></script>
-  <script src="backup.js"></script>
-  <script src="sample/sample.js"></script>
-  <script src="app.js"></script>
+  <script defer src="db.js"></script>
+  <script defer src="photo.js"></script>
+  <script defer src="analytics.js"></script>
+  <script defer src="charts.js"></script>
+  <script defer src="backup.js"></script>
+  <script defer src="sample/sample.js"></script>
+  <script defer src="app.js"></script>
 </body>
 
 </html>

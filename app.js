@@ -7157,22 +7157,42 @@
 
   /* ================= 启动 ================= */
 
+  function setBootNotice(text, isError, hide) {
+    var box = $('bootNotice');
+    if (!box) return;
+    if (hide) { box.hidden = true; return; }
+    box.hidden = false;
+    box.textContent = text;
+    box.classList.toggle('is-error', !!isError);
+  }
+
   function boot() {
     bindEvents();
+    // 兜底：脚本都跑起来了但启动流程卡住（比如本地存储无响应）时，10 秒后给个明确提示
+    var bootTimer = setTimeout(function () {
+      setBootNotice('加载较慢或本地存储无响应，请稍候或刷新重试', true);
+    }, 10000);
     DB.init().then(function (res) {
       state.storeMode = res.mode;
       if (res.mode === 'ls') {
         var banner = $('bannerWarn');
         banner.hidden = false;
-        banner.textContent = '当前浏览器在 file:// 下禁用了 IndexedDB，已降级为 localStorage：文字记录可用，但无法保存照片。建议用 Chrome / Edge 打开，或在目录下执行 python -m http.server 后访问 http://localhost:8000。';
+        banner.textContent = '当前浏览器禁用或无法打开 IndexedDB，已降级为 localStorage：文字记录可用，但无法保存照片。建议刷新重试，或用 Chrome / Edge 打开；本地可在目录下执行 python -m http.server 后访问 http://localhost:8000。';
       }
       return loadBackupDir();
     }).then(function () {
       return refresh();
     }).then(function () {
       setView('overview');
+      clearTimeout(bootTimer);
+      setBootNotice('', false, true);
+      if (window.PJCharts && typeof window.PJCharts.preload === 'function') {
+        window.PJCharts.preload();
+      }
     }).catch(function (err) {
+      clearTimeout(bootTimer);
       console.error('[PJ] 初始化失败', err);
+      setBootNotice('加载失败：' + (err && err.message ? err.message : '未知错误') + '（可刷新重试）', true);
       toast('初始化失败：' + (err && err.message ? err.message : err), 'error');
     });
   }

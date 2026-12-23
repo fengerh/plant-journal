@@ -240,14 +240,28 @@
   function openIdb() {
     return new Promise(function (resolve, reject) {
       var req;
+      var settled = false;
+      var timer = null;
+      function finish(ok, val) {
+        // 迟到的连接（超时后才 success）：关闭，避免占用
+        if (settled) {
+          if (ok && val && typeof val.close === 'function') {
+            try { val.close(); } catch (e) { /* noop */ }
+          }
+          return;
+        }
+        settled = true;
+        if (timer) { clearTimeout(timer); timer = null; }
+        if (ok) resolve(val); else reject(val);
+      }
       try {
         if (!global.indexedDB) throw new Error('indexedDB 不存在');
         req = global.indexedDB.open(DB_NAME, DB_VERSION);
       } catch (err) {
-        reject(err);
+        finish(false, err);
         return;
       }
-      if (!req) { reject(new Error('IndexedDB 不可用')); return; }
+      if (!req) { finish(false, new Error('IndexedDB 不可用')); return; }
 
       req.onupgradeneeded = function () {
         var idb = req.result;
@@ -267,9 +281,13 @@
           });
         });
       };
-      req.onsuccess = function () { resolve(req.result); };
-      req.onerror = function () { reject(req.error || new Error('IndexedDB 打开失败')); };
-      req.onblocked = function () { reject(new Error('IndexedDB 被其它标签页占用')); };
+      req.onsuccess = function () { finish(true, req.result); };
+      req.onerror = function () { finish(false, req.error || new Error('IndexedDB 打开失败')); };
+      req.onblocked = function () { finish(false, new Error('IndexedDB 被其它标签页占用')); };
+      // iOS Safari / Edge(WebKit) 下偶尔打开 IndexedDB 一直没有回调：超时后交给上层降级到 localStorage
+      timer = setTimeout(function () {
+        finish(false, new Error('IndexedDB 打开超时'));
+      }, 6000);
     });
   }
 

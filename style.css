@@ -403,6 +403,28 @@ h1, h2, h3, h4 { margin: 0; font-weight: 700; letter-spacing: -0.01em; }
 .stat-card.is-link:hover .stat-go,
 .stat-card.is-link:focus-visible .stat-go { opacity: 1; transform: translateX(0); }
 
+/* 启动占位提示：页面首屏渲染完成后由 app.js 隐藏 */
+.boot-notice {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 200;
+  margin: 0;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(15, 26, 23, 0.82);
+  color: #EAF6F2;
+  font-size: 12px;
+  line-height: 1.4;
+  box-shadow: 0 6px 18px rgba(15, 26, 23, 0.18);
+  pointer-events: none;
+  max-width: calc(100vw - 24px);
+  text-align: center;
+}
+.boot-notice[hidden] { display: none; }
+.boot-notice.is-error { background: #B45309; color: #FFF7ED; pointer-events: auto; }
+
 /* ================= 面板 ================= */
 .panel {
   padding: 18px 20px 20px;
