@@ -1,0 +1,1485 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>植物手账 · Plant Journal v20261223.1630</title>
+  <meta name="description" content="记录家里每一盆植物的照片、浇水、施肥与环境温度，自动生成养护分析，数据只存在本机浏览器。" />
+  <link rel="icon"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230E7C66'/%3E%3Cpath d='M18 7c0 6-4 9-8 9-2 0-3-1-3-3 0-4 4-6 11-6z' fill='white'/%3E%3Cpath d='M6 19c2-5 6-8 10-9' stroke='%230E7C66' stroke-width='1.4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+
+<body>
+  <div class="app">
+    <!-- ================= 桌面侧边栏 ================= -->
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+            stroke-linejoin="round">
+            <path d="M18.5 5.5c.6 6.2-3.4 10-7.6 10-2.2 0-3.4-1.3-3.4-3.2 0-3.9 4.2-6.1 11-6.8z" />
+            <path d="M5.5 19.5c1.6-5.6 5.6-9.2 10.3-10.6" />
+          </svg>
+        </span>
+        <div class="brand-text">
+          <strong>植物手账</strong>
+          <span>Plant Journal</span>
+        </div>
+      </div>
+
+      <nav class="nav" id="navDesktop" aria-label="主导航">
+        <button class="nav-item is-active" data-view="overview">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+            stroke-linejoin="round">
+            <rect x="3" y="3" width="7" height="7" rx="2" />
+            <rect x="14" y="3" width="7" height="7" rx="2" />
+            <rect x="3" y="14" width="7" height="7" rx="2" />
+            <rect x="14" y="14" width="7" height="7" rx="2" />
+          </svg>
+          <span>总览</span>
+        </button>
+        <button class="nav-item" data-view="plants">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+            stroke-linejoin="round">
+            <path d="M12 21V9" />
+            <path d="M12 12c0-3.3 2.7-6 6-6 0 3.3-2.7 6-6 6z" />
+            <path d="M12 15c0-3.3-2.7-6-6-6 0 3.3 2.7 6 6 6z" />
+          </svg>
+          <span>我的植物</span>
+        </button>
+        <button class="nav-item" data-view="locations">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+            stroke-linejoin="round">
+            <path d="M12 21s-7-6.1-7-11a7 7 0 0 1 14 0c0 4.9-7 11-7 11z" />
+            <circle cx="12" cy="10" r="2.6" />
+          </svg>
+          <span>我的地点</span>
+        </button>
+        <button class="nav-item" data-view="records">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+            stroke-linejoin="round">
+            <path d="M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" />
+            <path d="M9 8h6M9 12h6M9 16h3" />
+          </svg>
+          <span>养护记录</span>
+        </button>
+        <button class="nav-item" data-view="analysis">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+            stroke-linejoin="round">
+            <path d="M4 19V5" />
+            <path d="M4 19h16" />
+            <path d="M8 15v-4M12 15V8M16 15v-6" />
+          </svg>
+          <span>养护分析</span>
+        </button>
+        <button class="nav-item" data-view="data">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+            stroke-linejoin="round">
+            <ellipse cx="12" cy="6" rx="8" ry="3" />
+            <path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6" />
+            <path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" />
+          </svg>
+          <span>数据管理</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-foot">
+        <div class="storage-mini">
+          <span class="pulse-dot" id="storageDot"></span>
+          <div>
+            <strong id="storageMode">本地存储</strong>
+            <span id="storageUsage">读取中…</span>
+          </div>
+        </div>
+        <p class="privacy">数据只存在本机浏览器，不会上传任何服务器</p>
+      </div>
+    </aside>
+
+    <!-- ================= 主区域 ================= -->
+    <main class="main">
+      <header class="topbar">
+        <div class="topbar-title">
+          <h1 id="viewTitle">总览</h1>
+          <p id="viewSub">今天也来看看你的植物们</p>
+        </div>
+        <div class="topbar-actions">
+          <span class="data-ver" id="dataVersion" title="本机数据最后修改时间">数据 —</span>
+          <button id="btnImport" class="btn btn-ghost" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round">
+              <path d="M12 3v12" />
+              <path d="m7 10 5 5 5-5" />
+              <path d="M5 21h14" />
+            </svg>
+            <span>导入</span>
+          </button>
+          <button id="btnExport" class="btn btn-ghost" type="button" aria-label="完整备份"
+            title="完整备份：数据 + 全部照片，换机 / 重建时使用">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round">
+              <path d="M12 15V3" />
+              <path d="m7 8 5-5 5 5" />
+              <path d="M5 21h14" />
+            </svg>
+            <span>完整备份</span>
+            <span class="btn-badge" id="exportBadge" hidden></span>
+          </button>
+          <button id="btnQuickLog" class="btn btn-primary" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"
+              stroke-linejoin="round">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            <span>记一笔</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="banner" id="bannerWarn" hidden></div>
+
+      <div class="views">
+        <!-- ---------- 总览 ---------- -->
+        <section class="view is-active" id="view-overview">
+          <div class="hero-strip">
+            <div class="hero-copy">
+              <p class="hero-eyebrow" id="heroEyebrow">今日养护</p>
+              <h2 id="heroTitle">把每一次浇水都记下来</h2>
+              <p class="hero-desc" id="heroDesc">记录照片、浇水、施肥与温度，系统会自动算出每株植物的养护节奏。</p>
+            </div>
+            <div class="hero-orb" aria-hidden="true"></div>
+          </div>
+
+          <div class="stat-grid" id="overviewStats"></div>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>该照看一下了</h3>
+                <p class="panel-sub">按历史浇水 / 施肥间隔推算</p>
+              </div>
+              <button class="btn btn-mini btn-ghost" id="btnGoAnalysis" type="button">查看分析</button>
+            </div>
+            <div class="due-list" id="overviewDue"></div>
+          </section>
+
+          <section class="panel" id="overviewLocationsPanel">
+            <div class="panel-head">
+              <div>
+                <h3>地点速览</h3>
+                <p class="panel-sub">一个位置分别记温度、光照与补光，位置下的植物都会同步</p>
+              </div>
+              <button class="btn btn-mini btn-ghost" id="btnGoLocations" type="button">管理地点</button>
+            </div>
+            <div class="due-list" id="overviewLocations"></div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>我的植物</h3>
+                <p class="panel-sub" id="overviewPlantsSub">共 0 株</p>
+              </div>
+              <div class="panel-actions">
+                <button class="btn btn-mini btn-ghost" id="btnOverviewGoPlants" type="button">查看全部</button>
+              </div>
+            </div>
+            <div class="plant-grid" id="overviewPlants"></div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>最近动态</h3>
+                <p class="panel-sub">最新的养护动作</p>
+              </div>
+              <div class="panel-actions">
+                <button class="btn btn-mini btn-ghost" id="btnOverviewGoRecords" type="button">查看全部</button>
+              </div>
+            </div>
+            <div class="feed" id="overviewFeed"></div>
+          </section>
+        </section>
+
+        <!-- ---------- 地点 ---------- -->
+        <section class="view" id="view-locations">
+          <div class="subtabs" id="locationTabs">
+            <button class="subtab is-active" data-ltab="locations" type="button">地点</button>
+            <button class="subtab" data-ltab="cityWeather" type="button">城市天气</button>
+          </div>
+
+          <div class="subview is-active" id="locationPaneLocations">
+            <div class="toolbar toolbar-wrap">
+              <div class="search-box">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                  stroke-linejoin="round">
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="m20 20-3.5-3.5" />
+                </svg>
+                <input id="locationSearch" type="search" placeholder="搜索地点 / 朝向 / 备注" autocomplete="off" />
+              </div>
+              <select id="locationSort" class="select" aria-label="排序地点">
+                <option value="name">名称（拼音）</option>
+                <option value="created-desc">添加时间：新 → 旧</option>
+                <option value="created-asc">添加时间：旧 → 新</option>
+                <option value="updated-desc">最近修改</option>
+                <option value="due">待浇水优先</option>
+                <option value="plants-desc">植物最多</option>
+                <option value="env-desc">环境记录最多</option>
+              </select>
+              <button class="btn btn-ghost btn-mini" id="locationSortDefault" type="button"
+                title="把当前排序方式设为默认，打开页面时自动使用">设为默认排序</button>
+              <button class="btn btn-primary" id="btnAddLocation" type="button">+ 添加地点</button>
+            </div>
+
+            <div class="stat-grid stat-grid-sm" id="locationStats"></div>
+
+            <div class="location-grid" id="locationGrid"></div>
+
+            <div class="empty" id="locationsEmpty" hidden>
+              <div class="empty-art" aria-hidden="true">📍</div>
+              <h3>还没有地点</h3>
+              <p>把植物按摆放位置分组，就能给整个位置分别记录温度、光照与补光，不用逐株标注。</p>
+              <div class="empty-actions">
+                <button class="btn btn-primary" id="btnAddLocationEmpty" type="button">+ 添加地点</button>
+                <button class="btn btn-ghost" id="btnLocationSample" type="button">载入示例数据</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="subview" id="locationPaneCityWeather">
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h3>城市天气趋势</h3>
+                  <p class="panel-sub">所选城市的每日高低温；勾选叠加时，虚线为绑定到该城市的地点当日实测高低温均值</p>
+                </div>
+                <div class="panel-tools">
+                  <label class="check-inline" title="叠加该城市下绑定地点的每日观测高低温均值">
+                    <input type="checkbox" id="cityTrendOverlay" /> 叠加地点观测
+                  </label>
+                  <select id="cityTrendCity" class="select" aria-label="选择城市"></select>
+                  <select id="cityTrendRange" class="select" aria-label="时间范围">
+                    <option value="7">近 7 天</option>
+                    <option value="14">近 14 天</option>
+                    <option value="30" selected>近 30 天</option>
+                    <option value="60">近 60 天</option>
+                    <option value="90">近 90 天</option>
+                    <option value="year">今年</option>
+                    <option value="all">全部</option>
+                  </select>
+                  
+                </div>
+              </div>
+              <div class="chart" id="cityTrendChart"></div>
+            </section>
+
+            <div class="panel-grid city-weather-grid">
+              <section class="panel">
+                <div class="panel-head">
+                  <div>
+                    <h3>手动录入天气</h3>
+                    <p class="panel-sub">同一城市同一天重复录入会更新</p>
+                  </div>
+                </div>
+                <form id="formCityWeather">
+                  <label class="field">
+                    <span>城市</span>
+                    <select id="weatherCity" class="select"></select>
+                  </label>
+                  <div class="field-row">
+                    <label class="field">
+                      <span>日期</span>
+                      <input id="weatherDay" type="date" required />
+                    </label>
+                    <label class="field">
+                      <span>天气状况</span>
+                      <input id="weatherText" type="text" maxlength="20" placeholder="晴 / 多云 / 小雨" />
+                    </label>
+                  </div>
+                  <div class="field-row">
+                    <label class="field">
+                      <span>最低温</span>
+                      <input id="weatherLow" type="number" step="0.1" />
+                    </label>
+                    <label class="field">
+                      <span>最高温</span>
+                      <input id="weatherHigh" type="number" step="0.1" />
+                    </label>
+                  </div>
+                  <div class="panel-actions">
+                    <button class="btn btn-primary btn-mini" type="submit">保存天气</button>
+                  </div>
+                </form>
+              </section>
+
+              <section class="panel">
+                <div class="panel-head">
+                  <div>
+                    <h3>导入天气数据</h3>
+                    <p class="panel-sub">支持 JSON 或 CSV：city,day,high,low,weather</p>
+                  </div>
+                </div>
+                <div class="panel-actions">
+                  <input id="cityWeatherFile" type="file" accept=".json,.csv,.txt,application/json,text/csv" />
+                  <button class="btn btn-ghost btn-mini" id="btnDownloadCityWeatherTemplate" type="button">下载 CSV 模板</button>
+                  <button class="btn btn-ghost btn-mini" id="btnPreviewCityWeather" type="button">预览导入</button>
+                  <button class="btn btn-primary btn-mini" id="btnConfirmCityWeather" type="button" hidden>确认导入</button>
+                </div>
+                <p class="hint" id="cityWeatherImportHint">CSV 表头可用 city,day,high,low,weather 或 城市,日期,最高温,最低温,天气；city 按「城市名称」匹配。支持 UTF-8 / UTF-16 / GBK(GB18030)，Excel 推荐另存为「CSV UTF-8（逗号分隔）」；也支持分号/制表符分隔。</p>
+                <div class="table-wrap" id="cityWeatherPreview" hidden></div>
+              </section>
+
+              <section class="panel">
+                <div class="panel-head">
+                  <div>
+                    <h3>城市列表</h3>
+                    <p class="panel-sub">多个小地点可绑定同一个城市</p>
+                  </div>
+                </div>
+                <div class="city-list" id="cityList"></div>
+                <form id="formCity" class="field-row">
+                  <label class="field">
+                    <span>城市名称 <b>*</b></span>
+                    <input id="cityName" type="text" maxlength="40" placeholder="例如：杭州市" required />
+                  </label>
+                  <label class="field">
+                    <span>省份 / 地区</span>
+                    <input id="cityProvince" type="text" maxlength="40" placeholder="例如：浙江" />
+                  </label>
+                  <div class="panel-actions">
+                    <button class="btn btn-primary btn-mini" type="submit" id="btnSaveCity">添加城市</button>
+                  </div>
+                </form>
+              </section>
+            </div>
+          </div>
+        </section>
+
+        <!-- ---------- 植物列表 ---------- -->
+        <section class="view" id="view-plants">
+          <div class="toolbar toolbar-wrap">
+            <div class="search-box">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                stroke-linejoin="round">
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.5-3.5" />
+              </svg>
+              <input id="plantSearch" type="search" placeholder="搜索名字 / 品种 / 位置" autocomplete="off" />
+            </div>
+            <select id="plantLocationFilter" class="select" aria-label="按地点筛选">
+              <option value="all">全部地点</option>
+              <option value="none">未分配地点</option>
+            </select>
+            <select id="plantFilter" class="select" aria-label="筛选植物">
+              <option value="all">全部植物</option>
+              <option value="due">需要浇水</option>
+              <option value="due-fert">需要施肥</option>
+              <option value="archived">已归档</option>
+            </select>
+            <select id="plantSort" class="select" aria-label="排序植物">
+              <option value="name">名称（拼音）</option>
+              <option value="created-desc">添加时间：新 → 旧</option>
+              <option value="created-asc">添加时间：旧 → 新</option>
+              <option value="potted-desc">入手 / 购买时间：新 → 旧</option>
+              <option value="potted-asc">入手 / 购买时间：旧 → 新</option>
+              <option value="updated-desc">最近修改</option>
+              <option value="water-due">待浇水优先</option>
+              <option value="water-gap">最久没浇水优先</option>
+              <option value="location">按地点</option>
+              <option value="logs-desc">记录最多</option>
+            </select>
+            <button class="btn btn-ghost btn-mini" id="plantSortDefault" type="button"
+              title="把当前排序方式设为默认，打开页面时自动使用">设为默认排序</button>
+            <button class="btn btn-primary" id="btnAddPlant" type="button">+ 添加植物</button>
+          </div>
+          <div class="plant-grid plant-grid-lg" id="plantGrid"></div>
+          <div class="empty" id="plantsEmpty" hidden>
+            <div class="empty-art" aria-hidden="true">🌿</div>
+            <h3>还没有植物档案</h3>
+            <p>先添加第一株植物，或者载入一份示例数据看看效果。</p>
+            <div class="empty-actions">
+              <button class="btn btn-primary" id="btnAddPlantEmpty" type="button">+ 添加植物</button>
+              <button class="btn btn-ghost" id="btnSampleEmpty" type="button">载入示例数据</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ---------- 植物详情 ---------- -->
+        <section class="view" id="view-plant">
+          <button class="back-link" id="btnBackPlants" type="button">← 返回植物列表</button>
+          <div class="plant-hero" id="plantHero"></div>
+          <div class="subtabs" id="plantTabs">
+            <button class="subtab is-active" data-tab="timeline" type="button">生长时间线</button>
+            <button class="subtab" data-tab="logs" type="button">养护记录</button>
+            <button class="subtab" data-tab="analysis" type="button">养护分析</button>
+            <button class="subtab" data-tab="env" type="button">地点环境</button>
+            <button class="subtab" data-tab="profile" type="button">档案</button>
+          </div>
+          <div class="subview is-active" id="plantTabTimeline">
+            <div class="panel-actions">
+              <button class="btn btn-primary btn-mini" id="btnAddPhoto" type="button">+ 添加照片</button>
+              <span class="hint" id="timelineHint"></span>
+            </div>
+            <div class="timeline" id="plantTimeline"></div>
+          </div>
+          <div class="subview" id="plantTabLogs">
+            <div class="panel-actions">
+              <button class="btn btn-primary btn-mini" id="btnPlantQuickLog" type="button">+ 记一笔</button>
+              <button class="btn btn-ghost btn-mini" id="btnRefLogs" type="button">引用复制</button>
+            </div>
+            <div class="log-list" id="plantLogList"></div>
+          </div>
+          <div class="subview" id="plantTabAnalysis">
+            <div class="care-layout">
+              <section class="panel care-panel">
+                <div class="panel-head">
+                  <div>
+                    <h3>养护节奏</h3>
+                    <p class="panel-sub">浇水、施肥与近期状态</p>
+                  </div>
+                </div>
+                <div class="stat-grid stat-grid-sm" id="plantCareRhythm"></div>
+              </section>
+
+              <section class="panel care-panel">
+                <div class="panel-head">
+                  <div>
+                    <h3>环境概况</h3>
+                    <p class="panel-sub">引用该植物所在地点近 30 天环境</p>
+                  </div>
+                </div>
+                <div class="care-env" id="plantCareEnv"></div>
+              </section>
+
+              <section class="panel care-panel care-issues-panel">
+                <div class="panel-head">
+                  <div>
+                    <h3>不足提示</h3>
+                    <p class="panel-sub">只显示需要关注或补充记录的项</p>
+                  </div>
+                </div>
+                <div class="care-issues" id="plantCareIssues"></div>
+              </section>
+            </div>
+          </div>
+
+          <div class="subview" id="plantTabEnv">
+            <div class="env-today" id="plantEnvToday"></div>
+            <div class="env-list" id="plantEnvList"></div>
+          </div>
+          <div class="subview" id="plantTabProfile">
+            <div class="profile" id="plantProfile"></div>
+          </div>
+        </section>
+
+        <!-- ---------- 养护记录 ---------- -->
+        <section class="view" id="view-records">
+          <div class="toolbar toolbar-wrap">
+            <select id="logPlantFilter" class="select" aria-label="按植物筛选"></select>
+            <select id="logLocationFilter" class="select" aria-label="按地点筛选">
+              <option value="all">全部地点</option>
+              <option value="none">未分配地点</option>
+            </select>
+            <select id="logTypeFilter" class="select" aria-label="按类型筛选">
+              <option value="all">全部类型</option>
+              <option value="water">浇水</option>
+              <option value="fertilize">施肥</option>
+              <option value="repot">换盆</option>
+              <option value="prune">修剪</option>
+              <option value="temp">温度</option>
+              <option value="note">笔记</option>
+            </select>
+            <select id="logRangeFilter" class="select" aria-label="按时间筛选">
+              <option value="all">全部时间</option>
+              <option value="7">近 7 天</option>
+              <option value="14">近 14 天</option>
+              <option value="30">近 30 天</option>
+              <option value="60">近 60 天</option>
+              <option value="90">近 90 天</option>
+              <option value="year">今年</option>
+            </select>
+            <button class="btn btn-primary" id="btnAddLog" type="button">+ 新增记录</button>
+          </div>
+          <div class="log-list" id="logList"></div>
+        </section>
+
+        <!-- ---------- 分析 ---------- -->
+        <section class="view" id="view-analysis">
+          <section class="panel" id="envPanel">
+            <div class="panel-head">
+              <div>
+                <h3>地点环境</h3>
+                <p class="panel-sub">每日高低温、日晒时段与程度、补光灯时长；叠加浇水（蓝）/ 施肥（橙）时点；时间范围决定初始显示最近几天，按住图表左右拖动能查看更早 / 更晚日期</p>
+              </div>
+              <div class="panel-tools">
+                <label class="check-inline" title="在温度图上叠加绑定城市的当天均温">
+                  <input type="checkbox" id="envCityOverlay" /> 叠加城市均温
+                </label>
+                <select id="envLocation" class="select" aria-label="选择地点"></select>
+                <select id="envRange" class="select" aria-label="时间范围">
+                  <option value="7">近 7 天</option>
+                  <option value="14">近 14 天</option>
+                  <option value="30">近 30 天</option>
+                  <option value="60">近 60 天</option>
+                  <option value="90">近 90 天</option>
+                  <option value="year">今年</option>
+                  <option value="all">全部</option>
+                </select>
+                <button class="btn btn-primary btn-mini" id="btnEnvAdd" type="button">+ 记环境</button>
+              </div>
+            </div>
+            <div class="stat-grid stat-grid-sm" id="envStats"></div>
+            <div class="env-charts">
+              <div class="chart" id="chartEnvTemp"></div>
+              <div class="chart" id="chartEnvLevel"></div>
+            </div>
+            <div class="env-charts">
+              <div class="chart" id="chartSunTrend"></div>
+              <div class="env-cal-wrap">
+                <div class="env-cal-head">
+                  <button class="icon-btn" id="envMonthPrev" type="button" aria-label="上一月">‹</button>
+                  <strong id="envMonthLabel">—</strong>
+                  <button class="icon-btn" id="envMonthNext" type="button" aria-label="下一月">›</button>
+                </div>
+                <div class="env-cal-week">
+                  <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+                </div>
+                <div class="env-cal" id="envCalendar"></div>
+                <div class="env-cal-legend" id="envCalLegend"></div>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>浇水 / 施肥节奏</h3>
+                <p class="panel-sub">平均间隔、最近一次距今多久、下次大概什么时候</p>
+              </div>
+              <select id="analysisPlant" class="select" aria-label="选择植物"></select>
+            </div>
+            <div class="stat-grid stat-grid-sm" id="analysisSummary"></div>
+            <div class="chart" id="chartInterval"></div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>养护日历</h3>
+                <p class="panel-sub">按天统计浇水 / 施肥 / 换盆密度</p>
+              </div>
+              <select id="heatYear" class="select" aria-label="选择年份"></select>
+            </div>
+            <div class="heatmap-wrap">
+              <div class="heatmap" id="heatmap"></div>
+              <div class="heat-legend">
+                <span>少</span>
+                <i class="heat-swatch lv1"></i><i class="heat-swatch lv2"></i><i class="heat-swatch lv3"></i><i
+                  class="heat-swatch lv4"></i>
+                <span>多</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>养护排行榜</h3>
+                <p class="panel-sub">每株植物的浇水间隔与记录次数</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="table" id="analysisTable">
+                <thead>
+                  <tr>
+                    <th>植物</th>
+                    <th>浇水次数</th>
+                    <th>平均间隔</th>
+                    <th>距上次浇水</th>
+                    <th>施肥次数</th>
+                    <th>平均施肥间隔</th>
+                    <th>浇水阈值</th>
+                    <th>状态</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+
+        <!-- ---------- 数据管理 ---------- -->
+        <section class="view" id="view-data">
+          <div class="subtabs" id="dataTabs">
+            <button class="subtab is-active" data-dtab="storage" type="button">数据与备份</button>
+            <button class="subtab" data-dtab="photos" type="button">照片</button>
+            <span class="subtabs-note">植物 / 地点 / 养护 见左侧导航</span>
+          </div>
+
+          <div class="subview is-active" id="dataPaneStorage">
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>存储状态</h3>
+                <p class="panel-sub">数据保存在本机浏览器，换电脑或清理浏览器数据前请先导出备份</p>
+              </div>
+            </div>
+            <div class="stat-grid stat-grid-sm" id="dataStats"></div>
+            <div class="storage-bar">
+              <div class="storage-bar-fill" id="storageBarFill"></div>
+            </div>
+            <p class="hint" id="storageHint"></p>
+          </section>
+
+          <div class="panel-grid">
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h3>导出备份</h3>
+                  <p class="panel-sub">数据与照片分开导出，新增照片支持增量；完整备份含全部照片</p>
+                </div>
+              </div>
+              <p class="hint" id="exportHint">正在估算体积…</p>
+              <p class="hint" id="dataSyncHint"></p>
+              <p class="hint" id="photoSyncHint"></p>
+              <div class="panel-actions">
+                <button class="btn btn-primary" id="btnExportData" type="button"
+                  title="只含文字数据，不含照片，约几十 KB，适合经常导出">仅导出数据</button>
+                <button class="btn btn-primary" id="btnExportPhotos" type="button"
+                  title="只打包没导出过的新照片">导出新增照片</button>
+              </div>
+              <div class="action-row hint-divider">
+                <div class="panel-actions">
+                  <button class="btn btn-ghost btn-eq" id="btnExportAll" type="button"
+                    title="与右上角「完整备份」相同：数据 + 全部照片，换机 / 重建时使用">完整备份（含全部照片）</button>
+                  <button class="btn btn-ghost btn-eq" id="btnExportAllPhotos" type="button"
+                    title="忽略已导出记录，打包全部照片，仅换机 / 重建时使用">重新导出全部照片</button>
+                </div>
+                <p class="hint">「仅导出数据」只有几十 KB，适合经常导出；「导出新增照片」只装还没导出过的照片；<br>「完整备份（含全部照片）」与右上角「完整备份」相同，换机或重建时用；<br>「重新导出全部照片」会重新打包全部照片。文件名带类型与时间，导入时会自动对比。</p>
+              </div>
+              <div class="backup-dir-box action-row">
+                <div class="panel-actions">
+                  <button class="btn btn-ghost btn-eq" id="btnSetBackupDir" type="button">设置备份目录</button>
+                  <button class="btn btn-ghost btn-eq" id="btnClearBackupDir" type="button" hidden>清除目录</button>
+                </div>
+                <div class="hint-col">
+                  <p class="hint" id="backupDirHint">未设置固定备份目录，导出会走浏览器下载。</p>
+                  <p class="hint">选择 OneDrive 的本地同步文件夹后，导出会直接写入该文件夹；文件名保持现状。</p>
+                </div>
+              </div>
+            </section>
+
+            <div class="panel-col">
+              <section class="panel">
+                <div class="panel-head">
+                  <div>
+                    <h3>导入 / 迁移</h3>
+                    <p class="panel-sub">支持本站导出的备份文件</p>
+                  </div>
+                </div>
+                <div class="panel-actions">
+                  <button class="btn btn-primary" id="btnPickImport" type="button">选择备份文件</button>
+                  <input id="importFile" type="file" accept="application/json,.json" multiple hidden />
+                </div>
+                <p class="hint" id="importHint"></p>
+              </section>
+
+              <section class="panel panel-danger">
+                <div class="panel-head">
+                  <div>
+                    <h3>危险操作</h3>
+                    <p class="panel-sub">执行前建议先导出备份</p>
+                  </div>
+                </div>
+                <div class="panel-actions">
+                  <button class="btn btn-ghost" id="btnLoadSample" type="button">载入示例数据</button>
+                  <button class="btn btn-danger" id="btnClearAll" type="button">清空全部数据</button>
+                </div>
+              </section>
+            </div>
+          </div>
+          </div>
+
+          <div class="subview" id="dataPanePhotos">
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h3>全部照片</h3>
+                  <p class="panel-sub" id="photoLibSub">正在统计…</p>
+                </div>
+              </div>
+              <div class="photo-lib-bar">
+                <select id="photoViewMode" class="select" aria-label="照片分组方式">
+                  <option value="time">按时间</option>
+                  <option value="plant">按植物</option>
+                  <option value="day">按日期</option>
+                </select>
+                <select id="photoPlantFilter" class="select" aria-label="按植物筛选"></select>
+                <select id="photoLocationFilter" class="select" aria-label="按地点筛选"></select>
+                <button class="btn btn-ghost btn-mini" id="btnPhotoSelectAll" type="button">全选</button>
+                <button class="btn btn-danger btn-mini" id="btnPhotoRemove" type="button" disabled>移除选中</button>
+              </div>
+              <p class="hint" id="photoLibHint"></p>
+              <div class="photo-lib" id="photoLibrary"></div>
+              <div class="empty" id="photoLibEmpty" hidden>
+                <div class="empty-art" aria-hidden="true">🖼️</div>
+                <h3>还没有照片</h3>
+                <p>去植物详情点「加照片」，或上传时勾选「同时用于」多株植物。</p>
+                <div class="empty-actions">
+                  <button class="btn btn-primary" id="btnPhotoLibGoPlants" type="button">去我的植物</button>
+                </div>
+              </div>
+            </section>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- ================= 手机底部导航 ================= -->
+  <nav class="tabbar" id="tabbar" aria-label="底部导航">
+    <button class="tab-item is-active" data-view="overview" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+        stroke-linejoin="round">
+        <rect x="3" y="3" width="7" height="7" rx="2" />
+        <rect x="14" y="3" width="7" height="7" rx="2" />
+        <rect x="3" y="14" width="7" height="7" rx="2" />
+        <rect x="14" y="14" width="7" height="7" rx="2" />
+      </svg>
+      <span>总览</span>
+    </button>
+    <button class="tab-item" data-view="plants" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+        stroke-linejoin="round">
+        <path d="M12 21V9" />
+        <path d="M12 12c0-3.3 2.7-6 6-6 0 3.3-2.7 6-6 6z" />
+        <path d="M12 15c0-3.3-2.7-6-6-6 0 3.3 2.7 6 6 6z" />
+      </svg>
+      <span>植物</span>
+    </button>
+    <button class="tab-item" data-view="locations" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+        stroke-linejoin="round">
+        <path d="M12 21s-7-6.1-7-11a7 7 0 0 1 14 0c0 4.9-7 11-7 11z" />
+        <circle cx="12" cy="10" r="2.6" />
+      </svg>
+      <span>我的地点</span>
+    </button>
+    <button class="tab-item" data-view="records" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+        stroke-linejoin="round">
+        <path d="M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" />
+        <path d="M9 8h6M9 12h6M9 16h3" />
+      </svg>
+      <span>记录</span>
+    </button>
+    <button class="tab-item" data-view="analysis" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+        stroke-linejoin="round">
+        <path d="M4 19V5" />
+        <path d="M4 19h16" />
+        <path d="M8 15v-4M12 15V8M16 15v-6" />
+      </svg>
+      <span>养护分析</span>
+    </button>
+    <button class="tab-item" data-view="data" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+        stroke-linejoin="round">
+        <ellipse cx="12" cy="6" rx="8" ry="3" />
+        <path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6" />
+        <path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" />
+      </svg>
+      <span>数据</span>
+    </button>
+  </nav>
+  <button class="fab" id="fabQuickLog" type="button" aria-label="快速记一笔">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"
+      stroke-linejoin="round">
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  </button>
+
+  <!-- ================= 植物表单 ================= -->
+  <div class="modal" id="modalPlant" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="plantModalTitle">添加植物</h3>
+        <button class="icon-btn" data-close="modalPlant" type="button" aria-label="关闭">✕</button>
+      </div>
+      <form id="formPlant" class="modal-body">
+        <input type="hidden" id="plantId" />
+        <label class="field">
+          <span>名字 <b>*</b></span>
+          <input id="plantName" type="text" required maxlength="40" placeholder="例如：龟背竹" />
+        </label>
+        <div class="field-row">
+          <label class="field">
+            <span>品种 / 学名</span>
+            <input id="plantSpecies" type="text" maxlength="60" placeholder="Monstera deliciosa" />
+          </label>
+          <div class="field">
+            <span>摆放地点</span>
+            <select id="plantLocationId" class="select"></select>
+            <div class="inline-new" id="plantLocationNewWrap" hidden>
+              <input id="plantLocationNew" type="text" maxlength="30" placeholder="新地点名称，例如 阳台东侧" />
+              <button class="btn btn-ghost btn-mini" type="button" id="btnCancelNewLocation">取消</button>
+            </div>
+          </div>
+        </div>
+        <div class="field-row">
+          <label class="field">
+            <span>上盆 / 入手日期</span>
+            <input id="plantPottedAt" type="date" />
+          </label>
+          <label class="field">
+            <span>颗粒土占比</span>
+            <div class="input-unit">
+              <input id="plantSoilGrain" type="number" min="0" max="100" step="1" inputmode="decimal"
+                placeholder="例如 60" />
+              <span>%</span>
+            </div>
+          </label>
+        </div>
+        <div class="field-row is-single">
+          <div class="field">
+            <span>光照需求</span>
+            <div class="light-row">
+              <select id="plantLight" class="select" aria-label="光照强度需求">
+                <option value="">未填写</option>
+                <option value="direct">直射</option>
+                <option value="glass">隔玻璃</option>
+                <option value="curtain">纱帘后</option>
+                <option value="diffuse" selected>散射光</option>
+                <option value="shade">全阴</option>
+                <option value="none">无光照</option>
+              </select>
+              <input id="plantLightMin" type="number" min="0" max="24" step="0.5" inputmode="decimal"
+                placeholder="最少" aria-label="每日光照最少小时" />
+              <span class="light-dash">–</span>
+              <input id="plantLightMax" type="number" min="0" max="24" step="0.5" inputmode="decimal"
+                placeholder="最多" aria-label="每日光照最多小时" />
+              <span class="light-unit">h/天</span>
+            </div>
+          </div>
+        </div>
+        <div class="field-row is-single">
+          <div class="field">
+            <span>通风需求</span>
+            <div class="input-unit vent-row">
+              <select id="plantVentilationNeed" class="select">
+                <option value="">未填写</option>
+                <option value="通风良好">通风良好</option>
+                <option value="一般">一般</option>
+                <option value="耐闷">耐闷</option>
+              </select>
+              <input id="plantVentilationNote" type="text" maxlength="100" placeholder="补充说明（选填）" />
+            </div>
+          </div>
+        </div>
+        <div class="rule-block">
+          <div class="rule-head">
+            <div>
+              <strong>养护周期（可选）</strong>
+              <p class="hint">填了区间就按区间提醒，留空继续沿用历史平均。温度越高越靠区间下限，越低越靠上限。</p>
+            </div>
+            <button class="btn btn-ghost btn-mini" type="button" id="btnAddBand">添加温度分档</button>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <span>浇水周期（天）</span>
+              <div class="range-inputs">
+                <input id="plantWaterMin" type="number" min="0" max="365" step="1" inputmode="decimal"
+                  placeholder="最短" />
+                <span class="range-dash">–</span>
+                <input id="plantWaterMax" type="number" min="0" max="365" step="1" inputmode="decimal"
+                  placeholder="最长" />
+              </div>
+            </div>
+            <div class="field">
+              <span>施肥周期（天）</span>
+              <div class="range-inputs">
+                <input id="plantFertMin" type="number" min="0" max="365" step="1" inputmode="decimal"
+                  placeholder="最短" />
+                <span class="range-dash">–</span>
+                <input id="plantFertMax" type="number" min="0" max="365" step="1" inputmode="decimal"
+                  placeholder="最长" />
+              </div>
+            </div>
+          </div>
+          <div class="band-table">
+            <div class="band-head" aria-hidden="true">
+              <span>温度下限 ℃</span>
+              <span>温度上限 ℃</span>
+              <span>浇水周期（天）</span>
+              <span>施肥周期（天）</span>
+              <span></span>
+            </div>
+            <div class="rule-bands" id="plantBands"></div>
+          </div>
+          <p class="hint" id="plantBandsHint">温度分档从上到下第一个命中生效；温度上下限留空表示不限（例如只填下限 28 表示 ≥28℃）。当前温度取所在地点最新一天环境的高低温均值，缺失时用最近一次测温记录。</p>
+        </div>
+        <label class="field">
+          <span>备注</span>
+          <textarea id="plantNote" rows="2" maxlength="200" placeholder="配土、浇水习惯、注意事项…"></textarea>
+        </label>
+        <div class="field">
+          <span>封面照片</span>
+          <div class="cover-picker">
+            <div class="cover-preview" id="plantCoverPreview">未选择</div>
+            <div class="cover-actions">
+              <button class="btn btn-ghost btn-mini" type="button" id="btnPickCover">选择照片</button>
+              <button class="btn btn-ghost btn-mini" type="button" id="btnClearCover" hidden>移除</button>
+              <input id="plantCoverFile" type="file" accept="image/*" hidden />
+            </div>
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button class="btn btn-ghost" type="button" data-close="modalPlant">取消</button>
+          <button class="btn btn-primary" type="submit" id="btnSavePlant">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= 养护记录表单 ================= -->
+  <div class="modal" id="modalLog" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="logModalTitle">记一笔养护</h3>
+        <button class="icon-btn" data-close="modalLog" type="button" aria-label="关闭">✕</button>
+      </div>
+      <form id="formLog" class="modal-body">
+        <input type="hidden" id="logId" />
+        <label class="field">
+          <span>植物 <b>*</b></span>
+          <select id="logPlant" class="select" required></select>
+        </label>
+        <div class="field">
+          <span>类型（浇水 / 施肥 / 换盆 / 修剪 可多选）</span>
+          <div class="type-picker" id="logTypePicker">
+            <button type="button" class="type-chip is-active" data-type="water">💧 浇水</button>
+            <button type="button" class="type-chip" data-type="fertilize">🌱 施肥</button>
+            <button type="button" class="type-chip" data-type="repot">🪴 换盆</button>
+            <button type="button" class="type-chip" data-type="prune">✂️ 修剪</button>
+            <button type="button" class="type-chip" data-type="temp" hidden>🌡️ 温度</button>
+            <button type="button" class="type-chip" data-type="note">📝 笔记</button>
+          </div>
+          <p class="hint">温度请到「地点 → 记温度」录入；已有的温度记录可在这里改时间、数值与备注。</p>
+          <p class="hint" id="logEditHint" hidden>编辑时再勾选其它养护动作，保存后会追加为同一次记录，不会覆盖原有类型。</p>
+        </div>
+        <label class="field">
+          <span>时间 <b>*</b></span>
+          <input id="logAt" type="datetime-local" required />
+        </label>
+        <div class="field" id="logValueFields">
+          <span>用量（只填需要的）</span>
+          <div class="value-rows" id="logValueRows"></div>
+        </div>
+        <label class="field">
+          <span>备注</span>
+          <textarea id="logNote" rows="2" maxlength="200" placeholder="叶子有点发黄 / 换了大一号的盆…"></textarea>
+        </label>
+        <div class="field">
+          <span>附带照片（选填）</span>
+          <div class="cover-picker">
+            <div class="cover-preview" id="logPhotoPreview">未选择</div>
+            <div class="cover-actions">
+              <button class="btn btn-ghost btn-mini" type="button" id="btnPickLogPhoto">选择照片</button>
+              <input id="logPhotoFile" type="file" accept="image/*" hidden />
+            </div>
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button class="btn btn-ghost" type="button" data-close="modalLog">取消</button>
+          <button class="btn btn-primary" type="submit">保存记录</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= 引用复制养护记录 ================= -->
+  <div class="modal" id="modalRefLogs" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>引用养护记录</h3>
+        <button class="icon-btn" data-close="modalRefLogs" type="button" aria-label="关闭">✕</button>
+      </div>
+      <form id="formRefLogs" class="modal-body">
+        <p class="hint" id="refLogsHint"></p>
+        <label class="field">
+          <span>来源植物 <b>*</b></span>
+          <select id="refSourcePlant" class="select"></select>
+        </label>
+        <label class="field">
+          <span>时间范围</span>
+          <select id="refRange" class="select">
+            <option value="7">近 7 天</option>
+            <option value="14">近 14 天</option>
+            <option value="30" selected>近 30 天</option>
+            <option value="60">近 60 天</option>
+            <option value="90">近 90 天</option>
+            <option value="year">今年</option>
+            <option value="all">全部</option>
+          </select>
+        </label>
+        <div class="field">
+          <span>记录类型（可多选）</span>
+          <div class="type-picker" id="refTypePicker">
+            <button type="button" class="type-chip is-active" data-type="water">💧 浇水</button>
+            <button type="button" class="type-chip is-active" data-type="fertilize">🌱 施肥</button>
+            <button type="button" class="type-chip" data-type="repot">🪴 换盆</button>
+            <button type="button" class="type-chip" data-type="prune">✂️ 修剪</button>
+            <button type="button" class="type-chip" data-type="note">📝 笔记</button>
+          </div>
+        </div>
+        <div class="ref-preview" id="refPreview">匹配 0 条 · 可新增 0 条 · 跳过 0 条</div>
+        <p class="hint">同一天同类型视为重复，已有记录不会被覆盖；不会复制照片。</p>
+        <div class="modal-foot">
+          <button class="btn btn-ghost" type="button" data-close="modalRefLogs">取消</button>
+          <button class="btn btn-primary" type="submit" id="btnRefMerge">合并 0 条</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= 拆分植物 ================= -->
+  <div class="modal" id="modalSplit" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>拆分植物</h3>
+        <button class="icon-btn" data-close="modalSplit" type="button" aria-label="关闭">✕</button>
+      </div>
+      <form id="formSplit" class="modal-body">
+        <p class="hint" id="splitIntro">原株保留，新株复制原株的全部资料，之后两株各自独立记录。</p>
+        <label class="field">
+          <span>新株名字 <b>*</b></span>
+          <input id="splitName" type="text" required maxlength="40" placeholder="例如：龟背竹 · 2" />
+        </label>
+        <div class="field">
+          <span>原有养护记录怎么处理</span>
+          <div class="sync-rows">
+            <label class="sync-row">
+              <input type="radio" name="splitLogMode" value="split" checked />
+              <span class="sync-main">
+                <strong>按日期分界</strong>
+                <span class="hint">分界日当天及之后的记录归新株，之前的留在原株</span>
+              </span>
+            </label>
+            <label class="sync-row">
+              <input type="radio" name="splitLogMode" value="copy" />
+              <span class="sync-main">
+                <strong>复制一份给新株</strong>
+                <span class="hint">两株都保留完整历史，之后各自独立记录</span>
+              </span>
+            </label>
+            <label class="sync-row">
+              <input type="radio" name="splitLogMode" value="keep" />
+              <span class="sync-main">
+                <strong>只留原株</strong>
+                <span class="hint">历史记录都留在原株，新株从零开始</span>
+              </span>
+            </label>
+          </div>
+        </div>
+        <label class="field" id="splitDayWrap">
+          <span>分界日期</span>
+          <input id="splitDay" type="date" />
+          <span class="hint">这一天及之后的记录归新株</span>
+        </label>
+        <div class="field" id="splitShareWrap" hidden>
+          <span>照片</span>
+          <label class="sync-row">
+            <input type="checkbox" id="splitSharePhotos" checked />
+            <span class="sync-main">
+              <strong>新株共享原有照片</strong>
+              <span class="hint" id="splitShareHint">两株共用同一批照片，文件只存一份</span>
+            </span>
+          </label>
+        </div>
+        <p class="hint" id="splitSummary"></p>
+        <div class="modal-foot">
+          <button class="btn btn-ghost" type="button" data-close="modalSplit">取消</button>
+          <button class="btn btn-primary" type="submit" id="btnSplitConfirm">确认拆分</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= 照片表单 ================= -->
+  <div class="modal" id="modalPhoto" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>添加生长照片</h3>
+        <button class="icon-btn" data-close="modalPhoto" type="button" aria-label="关闭">✕</button>
+      </div>
+      <form id="formPhoto" class="modal-body">
+        <label class="field">
+          <span>照片 <b>*</b></span>
+          <input id="photoFiles" type="file" accept="image/*" multiple required />
+          <span class="hint">可一次选择多张，自动压缩到长边 1000px 保存</span>
+        </label>
+        <div class="field-row">
+          <label class="field">
+            <span>拍摄日期</span>
+            <input id="photoAt" type="date" />
+            <span class="hint">默认今天，并按上传时间排序；补录旧照片时改成对应日期即可</span>
+          </label>
+          <label class="field">
+            <span>说明（选填）</span>
+            <input id="photoNote" type="text" maxlength="60" placeholder="新叶展开" />
+          </label>
+        </div>
+        <div class="field">
+          <span>同时用于（可选）</span>
+          <div class="plant-picks" id="photoSharePlants"></div>
+          <p class="hint">勾选同一张照片还要用在哪些植物上；文件只存一份，不会额外占空间。</p>
+        </div>
+        <div class="modal-foot">
+          <button class="btn btn-ghost" type="button" data-close="modalPhoto">取消</button>
+          <button class="btn btn-primary" type="submit">保存照片</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= 地点表单 ================= -->
+  <div class="modal" id="modalLocation" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="locationModalTitle">添加地点</h3>
+        <button class="icon-btn" data-close="modalLocation" type="button" aria-label="关闭">✕</button>
+      </div>
+      <form id="formLocation" class="modal-body">
+        <input type="hidden" id="locationId" />
+        <label class="field">
+          <span>地点名称 <b>*</b></span>
+          <input id="locationName" type="text" required maxlength="30" placeholder="例如：客厅南窗" />
+        </label>
+        <label class="field">
+          <span>关联城市</span>
+          <select id="locationCity" class="select"></select>
+        </label>
+        <div class="field-row">
+          <label class="field">
+            <span>朝向</span>
+            <select id="locationOrientation" class="select">
+              <option value="">未填写</option>
+              <option value="朝东">朝东</option>
+              <option value="朝南">朝南</option>
+              <option value="朝西">朝西</option>
+              <option value="朝北">朝北</option>
+              <option value="东南">东南</option>
+              <option value="西南">西南</option>
+              <option value="东北">东北</option>
+              <option value="西北">西北</option>
+              <option value="无自然光">无自然光</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>通风情况</span>
+            <select id="locationVentilation" class="select">
+              <option value="">未填写</option>
+              <option value="通风良好">通风良好</option>
+              <option value="偶尔开窗">偶尔开窗</option>
+              <option value="较闷">较闷</option>
+              <option value="封闭不通风">封闭不通风</option>
+            </select>
+          </label>
+        </div>
+        <label class="field">
+          <span>备注</span>
+          <textarea id="locationNote" rows="2" maxlength="200" placeholder="午后西晒强烈 / 冬天暖气片旁边…"></textarea>
+        </label>
+        <div class="modal-foot">
+          <button class="btn btn-ghost" type="button" data-close="modalLocation">取消</button>
+          <button class="btn btn-primary" type="submit">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= 地点温度 ================= -->
+  <div class="modal" id="modalLocTemp" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="locTempTitle">记录地点温度</h3>
+        <button class="icon-btn" data-close="modalLocTemp" type="button" aria-label="关闭">✕</button>
+      </div>
+      <form id="formLocTemp" class="modal-body">
+        <input type="hidden" id="locTempLocationId" />
+        <p class="hint" id="locTempHint"></p>
+        <div class="field-row">
+          <label class="field">
+            <span>时间 <b>*</b></span>
+            <input id="locTempAt" type="datetime-local" required />
+          </label>
+          <label class="field">
+            <span>温度 <b>*</b></span>
+            <div class="input-unit">
+              <input id="locTempValue" type="number" step="0.1" required placeholder="24.5" />
+              <span>°C</span>
+            </div>
+          </label>
+        </div>
+        <label class="field">
+          <span>备注</span>
+          <textarea id="locTempNote" rows="2" maxlength="200" placeholder="午后关窗升温 / 开了一夜空调…"></textarea>
+        </label>
+        <div class="modal-foot">
+          <button class="btn btn-ghost" type="button" data-close="modalLocTemp">取消</button>
+          <button class="btn btn-primary" type="submit" id="btnSaveLocTemp">记录温度</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= 每日环境 ================= -->
+  <div class="modal" id="modalEnv" hidden>
+    <div class="modal-card modal-card-wide">
+      <div class="modal-head">
+        <h3 id="envModalTitle">记录地点环境</h3>
+        <button class="icon-btn" data-close="modalEnv" type="button" aria-label="关闭">✕</button>
+      </div>
+      <form id="formEnv" class="modal-body">
+        <input type="hidden" id="envLocationId" />
+        <p class="hint" id="envModalHint"></p>
+        <p class="hint env-city-ref" id="envCityRef" hidden></p>
+
+        <div class="seg-switch env-tab-switch" id="envTabSwitch">
+          <button type="button" class="seg-btn is-active" data-tab="temp">🌡️ 温度</button>
+          <button type="button" class="seg-btn" data-tab="sun">☀️ 光照</button>
+          <button type="button" class="seg-btn" data-tab="grow">💡 补光</button>
+        </div>
+
+        <div class="seg-switch" id="envModeSwitch">
+          <button type="button" class="seg-btn is-active" data-mode="single">单天</button>
+          <button type="button" class="seg-btn" data-mode="range">日期区间批量</button>
+        </div>
+
+        <div id="envSingleBox">
+          <label class="field">
+            <span>日期 <b>*</b></span>
+            <input id="envDate" type="date" required />
+          </label>
+          <div class="field-row" id="envTempRow">
+            <label class="field">
+              <span>最低温</span>
+              <div class="input-unit">
+                <input id="envTempLow" type="number" step="0.1" />
+                <span>°C</span>
+              </div>
+            </label>
+            <label class="field">
+              <span>最高温</span>
+              <div class="input-unit">
+                <input id="envTempHigh" type="number" step="0.1" />
+                <span>°C</span>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <div id="envRangeBox" hidden>
+          <div class="field-row">
+            <label class="field">
+              <span>开始日期 <b>*</b></span>
+              <input id="envDateFrom" type="date" />
+            </label>
+            <label class="field">
+              <span>结束日期 <b>*</b></span>
+              <input id="envDateTo" type="date" />
+            </label>
+          </div>
+          <p class="hint" id="envRangeHint">高低温逐天填写（单次最多 60 天）。</p>
+          <div class="env-day-rows" id="envDayRows"></div>
+        </div>
+
+        <div class="field env-tab-pane" id="envSunPane" hidden>
+          <span>日晒时段</span>
+          <div class="seg-rows" id="envSunRows"></div>
+          <button class="btn btn-ghost btn-mini seg-add" type="button" id="btnAddSunSeg">+ 添加日晒时段</button>
+          <div class="env-sub-field">
+            <span>全天日晒程度（旧数据兼容 / 新时段未指定时的默认值）</span>
+            <div class="level-picker" id="envLevelPicker"></div>
+          </div>
+        </div>
+
+        <div class="field env-tab-pane" id="envGrowPane" hidden>
+          <span>补光灯时段（可选）</span>
+          <div class="seg-rows" id="envGrowRows"></div>
+          <button class="btn btn-ghost btn-mini seg-add" type="button" id="btnAddGrowSeg">+ 添加补光时段</button>
+        </div>
+
+        <label class="field">
+          <span>备注（单天模式写入）</span>
+          <textarea id="envNote" rows="2" maxlength="200" placeholder="午后转阴 / 开了两小时补光"></textarea>
+        </label>
+
+        <div class="modal-foot">
+          <button class="btn btn-ghost" type="button" data-close="modalEnv">取消</button>
+          <button class="btn btn-ghost" type="button" id="btnEnvReuseLast">沿用上一条</button>
+          <button class="btn btn-danger btn-mini" type="button" id="btnEnvErase">擦除</button>
+          <button class="btn btn-primary" type="submit" id="btnSaveEnv">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= 地点环境趋势 ================= -->
+  <div class="modal" id="modalLocationEnv" hidden>
+    <div class="modal-card modal-card-wide">
+      <div class="modal-head">
+        <h3 id="locEnvTitle">地点环境</h3>
+        <button class="icon-btn" data-close="modalLocationEnv" type="button" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="loc-env-tools">
+          <select id="locEnvRange" class="select" aria-label="时间范围">
+            <option value="7">近 7 天</option>
+            <option value="14">近 14 天</option>
+            <option value="30" selected>近 30 天</option>
+            <option value="60">近 60 天</option>
+            <option value="90">近 90 天</option>
+            <option value="year">今年</option>
+            <option value="all">全部</option>
+          </select>
+          <label class="check-inline" title="在温度图上叠加绑定城市的当天均温">
+            <input type="checkbox" id="locEnvCityOverlay" /> 叠加城市均温
+          </label>
+          <input id="locEnvEditDate" type="date" aria-label="要编辑的日期" />
+          <button class="btn btn-primary btn-mini" id="btnLocEnvEdit" type="button">编辑环境</button>
+        </div>
+        <p class="hint" id="locEnvHint"></p>
+        <div class="chart chart-tall" id="chartLocEnvTemp"></div>
+        <div class="chart chart-tall" id="chartLocEnvSun"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 图片查看 ================= -->
+  <div class="modal lightbox" id="modalLightbox" hidden>
+    <div class="lightbox-card">
+      <button class="icon-btn lightbox-close" data-close="modalLightbox" type="button" aria-label="关闭">✕</button>
+      <div class="lightbox-stage">
+        <div class="lightbox-tools">
+          <div class="lightbox-rotate" role="group" aria-label="旋转照片">
+            <button class="lightbox-rot" id="btnLightboxRotateLeft" type="button" title="向左旋转 90°" aria-label="向左旋转 90°">⟲</button>
+            <span class="lightbox-rot-deg" id="lightboxRotDeg">0°</span>
+            <button class="lightbox-rot" id="btnLightboxRotateRight" type="button" title="向右旋转 90°" aria-label="向右旋转 90°">⟳</button>
+            <button class="lightbox-rot" id="btnLightboxRotateReset" type="button" title="恢复原始方向" aria-label="恢复原始方向">↺</button>
+          </div>
+          <div class="lightbox-zoom" role="group" aria-label="缩放照片">
+            <button class="lightbox-rot" id="btnLightboxZoomOut" type="button" title="缩小" aria-label="缩小">−</button>
+            <span class="lightbox-rot-deg" id="lightboxZoomPct">100%</span>
+            <button class="lightbox-rot" id="btnLightboxZoomIn" type="button" title="放大" aria-label="放大">+</button>
+            <button class="lightbox-rot lightbox-rot-text" id="btnLightboxZoomFit" type="button" title="适应窗口" aria-label="适应窗口">适应</button>
+          </div>
+        </div>
+        <button class="lightbox-nav prev" id="lightboxPrev" type="button" aria-label="上一张">‹</button>
+        <img id="lightboxImg" alt="植物照片" draggable="false" onerror="this.style.opacity=0.3" />
+        <button class="lightbox-nav next" id="lightboxNext" type="button" aria-label="下一张">›</button>
+      </div>
+      <div class="lightbox-meta">
+        <div>
+          <strong id="lightboxTitle">—</strong>
+          <span id="lightboxDate"></span>
+          <span class="lightbox-refs" id="lightboxRefs"></span>
+        </div>
+        <div class="lightbox-actions">
+          <button class="btn btn-ghost btn-mini" id="btnLightboxCover" type="button">设为封面</button>
+          <button class="btn btn-ghost btn-mini" id="btnLightboxLink" type="button">关联到其它植物</button>
+          <button class="btn btn-ghost btn-mini" id="btnLightboxCompare" type="button">对比首张</button>
+          <button class="btn btn-danger btn-mini" id="btnLightboxDelete" type="button">删除</button>
+        </div>
+      </div>
+      <div class="lightbox-compare" id="lightboxCompare" hidden>
+        <img id="lightboxCompareImg" alt="对比照片" />
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 照片关联植物 ================= -->
+  <div class="modal modal-center" id="modalPhotoLink" hidden>
+    <div class="modal-card modal-card-sm">
+      <div class="modal-head">
+        <h3>关联到其它植物</h3>
+      </div>
+      <form id="formPhotoLink" class="modal-body">
+        <p class="hint" id="photoLinkHint">勾选后，这张照片会出现在对应植物的时间线里；文件仍只存一份。</p>
+        <div class="plant-picks" id="photoLinkPlants"></div>
+        <div class="modal-foot">
+          <button class="btn btn-ghost" type="button" data-close="modalPhotoLink">取消</button>
+          <button class="btn btn-primary" type="submit">确认关联</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= 确认框 ================= -->
+  <div class="modal modal-center" id="modalConfirm" hidden>
+    <div class="modal-card modal-card-sm">
+      <div class="modal-head">
+        <h3 id="confirmTitle">确认操作</h3>
+      </div>
+      <div class="modal-body">
+        <p class="confirm-text" id="confirmText"></p>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-ghost" type="button" data-close="modalConfirm">取消</button>
+        <button class="btn btn-danger" type="button" id="btnConfirmOk">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 导入方式 ================= -->
+  <div class="modal modal-center" id="modalImportMode" hidden>
+    <div class="modal-card modal-card-sm">
+      <div class="modal-head">
+        <h3>选择导入内容</h3>
+      </div>
+      <div class="modal-body">
+        <p class="confirm-text" id="importModeText"></p>
+
+        <div class="sync-rows" id="importPlanRows">
+          <label class="sync-row" id="importDataRow">
+            <input type="checkbox" id="importDataPick" />
+            <span class="sync-main">
+              <strong>数据</strong>
+              <span class="hint" id="importDataTimes">文件 — / 本地 —</span>
+            </span>
+            <span class="sync-tag" id="importDataTag">—</span>
+          </label>
+          <label class="sync-row" id="importPhotoRow">
+            <input type="checkbox" id="importPhotoPick" />
+            <span class="sync-main">
+              <strong>照片</strong>
+              <span class="hint" id="importPhotoTimes">文件 — / 本地 —</span>
+            </span>
+            <span class="sync-tag" id="importPhotoTag">—</span>
+          </label>
+        </div>
+
+        <p class="hint">只导入勾选的部分。照片始终只补不删；「覆盖」只作用于数据，本机照片不会被清空。</p>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-ghost" type="button" data-close="modalImportMode">取消</button>
+        <button class="btn btn-primary" type="button" id="btnImportMerge">合并导入</button>
+        <button class="btn btn-danger" type="button" id="btnImportOverwrite">覆盖导入</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-host" id="toastHost" aria-live="polite"></div>
+
+  <script src="vendor/echarts.min.js"></script>
+  <script src="db.js"></script>
+  <script src="photo.js"></script>
+  <script src="analytics.js"></script>
+  <script src="charts.js"></script>
+  <script src="backup.js"></script>
+  <script src="sample/sample.js"></script>
+  <script src="app.js"></script>
+</body>
+
+</html>
