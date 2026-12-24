@@ -1,0 +1,7 @@
+# 个人导出备份与部署工具自身，不部署到网上
+养植物记录_*.json
+.tmp-*
+__pycache__/
+*.pyc
+deploy.py
+一键部署.bat

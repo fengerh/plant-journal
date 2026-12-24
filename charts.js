@@ -6,6 +6,7 @@
 
   var ecLoading = false;
   var ecFailed = false;
+  var ecTimer = null;
   var ecWaiters = [];
   var renderQueue = {};
   var instances = {};
@@ -13,9 +14,13 @@
   var resizeFrame = null;
 
   var FONT = "'Poppins','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif";
+  var TITLE_COLOR = '#1A2B27';
   var AXIS_COLOR = '#93A29D';
   var SPLIT_COLOR = '#EEF3F1';
   var TEXT_COLOR = '#5B6B66';
+  var TITLE_SIZE = 13;
+  var LEGEND_SIZE = 11.5;
+  var AXIS_SIZE = 11;
 
   // ECharts 约 1MB，首屏不加载；真正用到图表时才按需注入，空闲时再预加载
   function ec() { return global.echarts || null; }
@@ -25,7 +30,23 @@
     return new E.graphic.LinearGradient(x1, y1, x2, y2, stops);
   }
 
-  function handleEchartsFail() {
+  function clearEcTimer() {
+    if (ecTimer) { clearTimeout(ecTimer); ecTimer = null; }
+  }
+
+  function showChartLoading(id) {
+    var el = document.getElementById(id);
+    if (!el || instances[id]) return;
+    el.textContent = '';
+    var box = document.createElement('div');
+    box.className = 'chart-empty';
+    box.textContent = '图表加载中…';
+    el.appendChild(box);
+  }
+
+  function handleEchartsFail(msg) {
+    clearEcTimer();
+    ecAttempt += 1;
     ecFailed = true;
     ecLoading = false;
     var waiters = ecWaiters; ecWaiters = [];
@@ -33,8 +54,28 @@
     var ids = Object.keys(queue);
     waiters.forEach(function (fn) { try { fn(false); } catch (e) { /* noop */ } });
     ids.forEach(function (id) {
-      emptyInto(id, '图表组件加载失败，请检查网络后刷新重试。');
+      emptyInto(id, msg || '图表组件加载失败，请检查网络后刷新重试。');
     });
+  }
+
+  var ecSources = ['vendor/echarts.min.js?v=20261224.2144', 'vendor/echarts.min.js'];
+  var ecAttempt = 0;
+
+  function flushEchartsQueue() {
+    clearEcTimer();
+    ecLoading = false;
+    ecFailed = false;
+    var waiters = ecWaiters; ecWaiters = [];
+    var queue = renderQueue; renderQueue = {};
+    waiters.forEach(function (fn) { try { fn(true); } catch (e) { /* noop */ } });
+    Object.keys(queue).forEach(function (id) {
+      var item = queue[id];
+      try { item.fn.apply(null, item.args); } catch (err) {
+        console.error('[PJ] 图表渲染失败', err);
+        emptyInto(id, '图表渲染失败，请刷新重试。');
+      }
+    });
+    resizeAll();
   }
 
   function ensureEcharts(cb) {
@@ -44,25 +85,44 @@
     // 上次失败后再次进入图表入口时允许重新尝试加载
     ecFailed = false;
     ecLoading = true;
-    var script = document.createElement('script');
-    script.src = 'vendor/echarts.min.js';
-    script.async = true;
-    script.onload = function () {
-      ecLoading = false;
-      if (!ec()) { handleEchartsFail(); return; }
-      var waiters = ecWaiters; ecWaiters = [];
-      var queue = renderQueue; renderQueue = {};
-      waiters.forEach(function (fn) { try { fn(true); } catch (e) { /* noop */ } });
-      Object.keys(queue).forEach(function (id) {
-        var item = queue[id];
-        try { item.fn.apply(null, item.args); } catch (err) {
-          console.error('[PJ] 图表渲染失败', err);
-        }
-      });
-      resizeAll();
-    };
-    script.onerror = function () { handleEchartsFail(); };
-    (document.head || document.documentElement).appendChild(script);
+    ecAttempt += 1;
+    var attempt = ecAttempt;
+    var srcIdx = 0;
+
+    function tryNextSource() {
+      if (attempt !== ecAttempt) return;
+      if (srcIdx >= ecSources.length) {
+        console.error('[PJ] 图表库加载失败，请确认站点里有 vendor/echarts.min.js');
+        handleEchartsFail('图表组件加载失败，请检查网络后刷新重试。');
+        return;
+      }
+      var src = ecSources[srcIdx];
+      srcIdx += 1;
+      var script = document.createElement('script');
+      script.src = src;
+      script.async = true;
+      script.onload = function () {
+        if (attempt !== ecAttempt) return;
+        if (ec()) { flushEchartsQueue(); return; }
+        // 加载到的不是有效脚本（例如 404 页面），换下一个地址再试
+        console.warn('[PJ] 图表库脚本无效，尝试下一个地址：', src);
+        tryNextSource();
+      };
+      script.onerror = function () {
+        if (attempt !== ecAttempt) return;
+        console.warn('[PJ] 图表库脚本加载失败，尝试下一个地址：', src);
+        tryNextSource();
+      };
+      (document.head || document.documentElement).appendChild(script);
+    }
+
+    tryNextSource();
+    // 网络卡住时既不成功也不报错：超时后明确提示，并允许之后再重试
+    clearEcTimer();
+    ecTimer = setTimeout(function () {
+      if (attempt !== ecAttempt) return;
+      handleEchartsFail('图表组件加载超时，请检查网络后刷新重试。');
+    }, 15000);
   }
 
   // 包装所有图表入口：ECharts 未就绪时按容器 id 入队（后一次覆盖前一次），加载完自动补渲染
@@ -72,6 +132,7 @@
       if (ec()) return fn.apply(null, args);
       var id = args[0];
       renderQueue[id] = { fn: fn, args: args };
+      showChartLoading(id);
       ensureEcharts();
     };
   }
@@ -136,19 +197,86 @@
   }
 
   /* ---------------- 间隔趋势 ----------------
-   * data: { series: [{ name, color, points: [{at, gap}] }], avg: { value, color, label } | null }
+   * data: { series: [{ name, color, points: [{at, gap}] }], avg: { value, color, label } | null, windowDays }
+   * 全历史数据完整画入图中，windowDays 只决定初始可见窗口；用户可拖动滑块/缩放查看任意区间
    */
+  function intervalZoomFor(series, windowDays) {
+    var times = [];
+    var minT = Infinity;
+    var maxT = -Infinity;
+    series.forEach(function (s) {
+      (s.points || []).forEach(function (p) {
+        var t = new Date(p.at).getTime();
+        if (isNaN(t)) return;
+        times.push(t);
+        if (t < minT) minT = t;
+        if (t > maxT) maxT = t;
+      });
+    });
+    var win = Number(windowDays);
+    if (!times.length || !win || win <= 0) return null;
+    var span = win * 86400000;
+    if (maxT - minT <= span) return null;
+
+    // 默认窗口与地点环境的「近 N 天」对齐（以今天为右端）；若其中没有点，则退回到最后一条数据
+    var now = new Date();
+    var todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime();
+    var endValue = Math.max(maxT, todayEnd);
+    var startValue = endValue - span;
+    if (!times.some(function (t) { return t >= startValue && t <= endValue; })) {
+      endValue = maxT;
+      startValue = maxT - span;
+    }
+    if (startValue <= minT) return null;
+
+    return [
+      {
+        type: 'inside',
+        xAxisIndex: 0,
+        filterMode: 'none',
+        startValue: startValue,
+        endValue: endValue,
+        zoomOnMouseWheel: false,
+        moveOnMouseMove: true,
+        moveOnMouseWheel: false,
+        preventDefaultMouseMove: true,
+        throttle: 50
+      },
+      {
+        type: 'slider',
+        xAxisIndex: 0,
+        filterMode: 'none',
+        startValue: startValue,
+        endValue: endValue,
+        bottom: 8,
+        height: 22,
+        borderColor: 'transparent',
+        backgroundColor: '#F1F5F3',
+        fillerColor: 'rgba(37,99,235,0.14)',
+        handleSize: '90%',
+        handleStyle: { color: '#FFFFFF', borderColor: '#B8C9C4' },
+        moveHandleSize: 0,
+        showDetail: true,
+        labelFormatter: function (val) { return fmtDay(val); },
+        textStyle: { color: AXIS_COLOR, fontSize: 10 }
+      }
+    ];
+  }
+
   function renderInterval(id, data) {
     var el = document.getElementById(id);
     if (!el) return;
     var hasPoint = data && data.series && data.series.some(function (s) { return s.points.length > 0; });
     if (!hasPoint) {
+      el.classList.remove('is-pannable');
       emptyInto(id, '还没有足够的记录：同一株植物至少需要两次浇水才能算出间隔。');
       return;
     }
     clearEmpty(id);
     var chart = init(id);
     if (!chart) return;
+    var zoom = intervalZoomFor(data.series, data && data.windowDays);
+    el.classList.toggle('is-pannable', !!zoom);
 
     var series = data.series.filter(function (s) { return s.points.length > 0; }).map(function (s, i) {
       var item = {
@@ -156,8 +284,8 @@
         type: 'line',
         smooth: 0.32,
         symbol: 'circle',
-        symbolSize: 6,
-        showSymbol: s.points.length <= 40,
+        symbolSize: s.points.length > 80 ? 4 : 6,
+        showSymbol: !!zoom || s.points.length <= 40,
         connectNulls: true,
         lineStyle: { width: 2.4, color: s.color },
         itemStyle: { color: s.color, borderColor: '#FFFFFF', borderWidth: 1.5 },
@@ -189,7 +317,8 @@
     chart.setOption({
       animationDuration: 520,
       textStyle: { fontFamily: FONT, color: TEXT_COLOR },
-      grid: { left: 46, right: 24, top: 36, bottom: 34 },
+      grid: { left: 46, right: 24, top: 36, bottom: zoom ? 64 : 34 },
+      dataZoom: zoom || null,
       tooltip: {
         trigger: 'axis',
         backgroundColor: 'rgba(15,26,23,0.94)',
@@ -364,6 +493,49 @@
     }];
   }
 
+  /* 图表顶部范围文本 / 平移时同步可见范围标题 */
+  function rangeDayText(day) {
+    return String(day || '').replace(/-/g, '/');
+  }
+
+  function rangeTitleText(days) {
+    if (!days || !days.length) return '';
+    var first = days[0] && days[0].day;
+    var last = days[days.length - 1] && days[days.length - 1].day;
+    if (!first || !last) return '';
+    if (first === last) return rangeDayText(first) + ' · 共 1 天';
+    return rangeDayText(first) + ' – ' + rangeDayText(last) + ' · 共 ' + days.length + ' 天';
+  }
+
+  function titleOption(text) {
+    return {
+      show: !!text,
+      text: text || '',
+      left: 'center',
+      top: 2,
+      textStyle: { fontFamily: FONT, fontSize: TITLE_SIZE, fontWeight: 600, color: TITLE_COLOR }
+    };
+  }
+
+  function bindVisibleRangeTitle(chart, days) {
+    chart.off('datazoom');
+    if (!days || days.length <= 1) return;
+    chart.on('datazoom', function () {
+      try {
+        var opt = chart.getOption() || {};
+        var dz = (opt.dataZoom || [])[0];
+        if (!dz) return;
+        var s = Number(dz.startValue);
+        var e = Number(dz.endValue);
+        if (!isFinite(s)) s = 0;
+        if (!isFinite(e)) e = days.length - 1;
+        s = Math.max(0, Math.min(days.length - 1, Math.round(s)));
+        e = Math.max(s, Math.min(days.length - 1, Math.round(e)));
+        chart.setOption({ title: titleOption(rangeTitleText(days.slice(s, e + 1))) });
+      } catch (err) { /* noop */ }
+    });
+  }
+
   /* ---------------- 每日环境：高低温 + 温差带 + 浇水/施肥时点 ----------------
    * data: { days: [{ day, high, low, diff, sunH }], city: [{ day, high, low, weather }], water: [{ idx }], fert: [{ idx }], windowDays }
    */
@@ -386,6 +558,7 @@
     if (!chart) return;
     var pz = panZoomFor(days, data && data.windowDays);
     el.classList.toggle('is-pannable', !!pz);
+    var rangeText = (data && data.rangeText) || rangeTitleText(days);
 
     var labels = days.map(function (d) { return shortDay(d.day); });
     var lows = days.map(function (d) { return d.low; });
@@ -529,14 +702,17 @@
     chart.setOption({
       animationDuration: 520,
       textStyle: { fontFamily: FONT, color: TEXT_COLOR },
-      grid: { left: 46, right: 46, top: 40, bottom: 40 },
+      title: titleOption(rangeText),
+      grid: { left: 46, right: 46, top: 56, bottom: 48 },
       legend: {
-        top: 0,
-        right: 0,
+        bottom: 0,
+        left: 'center',
+        orient: 'horizontal',
+        itemGap: 12,
         icon: 'roundRect',
         itemWidth: 10,
         itemHeight: 10,
-        textStyle: { color: TEXT_COLOR, fontSize: 11.5 },
+        textStyle: { color: TEXT_COLOR, fontSize: LEGEND_SIZE },
         data: legendData
       },
       tooltip: {
@@ -604,6 +780,7 @@
       ],
       series: series
     }, true);
+    if (pz) bindVisibleRangeTitle(chart, days);
   }
 
   /* ---------------- 每日环境：日晒 / 补光时长 ---------------- */
@@ -624,6 +801,7 @@
     if (!chart) return;
     var pz = panZoomFor(days, data && data.windowDays);
     el.classList.toggle('is-pannable', !!pz);
+    var rangeText = (data && data.rangeText) || rangeTitleText(days);
 
     var labels = days.map(function (d) { return shortDay(d.day); });
 
@@ -737,14 +915,17 @@
     chart.setOption({
       animationDuration: 520,
       textStyle: { fontFamily: FONT, color: TEXT_COLOR },
-      grid: { left: 52, right: 52, top: 40, bottom: 36 },
+      title: titleOption(rangeText),
+      grid: { left: 52, right: 52, top: 56, bottom: 48 },
       legend: {
-        top: 0,
-        right: 0,
+        bottom: 0,
+        left: 'center',
+        orient: 'horizontal',
+        itemGap: 12,
         icon: 'roundRect',
         itemWidth: 10,
         itemHeight: 10,
-        textStyle: { color: TEXT_COLOR, fontSize: 11.5 },
+        textStyle: { color: TEXT_COLOR, fontSize: LEGEND_SIZE },
         data: levelOrder.map(function (k) {
           return { name: ST_LEVEL_LABEL[k], itemStyle: { color: LEVEL_COLORS[k] } };
         }).concat([{ name: '补光灯', itemStyle: { color: '#806CA8' } }])
@@ -790,6 +971,7 @@
       }],
       series: series
     }, true);
+    if (pz) bindVisibleRangeTitle(chart, days);
   }
 
   /* ---------------- 每日环境：日晒程度分布 ---------------- */
@@ -806,10 +988,12 @@
     if (!chart) return;
 
     var total = data.total || items.reduce(function (s, it) { return s + it.count; }, 0);
+    var rangeText = data.rangeText || '';
 
     chart.setOption({
       animationDuration: 520,
       textStyle: { fontFamily: FONT, color: TEXT_COLOR },
+      title: titleOption(rangeText),
       tooltip: {
         trigger: 'item',
         backgroundColor: 'rgba(15,26,23,0.94)',
@@ -822,19 +1006,21 @@
         }
       },
       legend: {
-        orient: 'vertical',
-        right: 6,
-        top: 'middle',
-        icon: 'circle',
-        itemWidth: 9,
-        itemHeight: 9,
-        textStyle: { color: TEXT_COLOR, fontSize: 11.5 }
+        orient: 'horizontal',
+        left: 'center',
+        bottom: 0,
+        icon: 'roundRect',
+        itemWidth: 10,
+        itemHeight: 10,
+        itemGap: 12,
+        textStyle: { color: TEXT_COLOR, fontSize: LEGEND_SIZE },
+        data: items.map(function (it) { return it.label; })
       },
       series: (function () {
         var series = [{
           type: 'pie',
-          radius: ['52%', '76%'],
-          center: ['38%', '50%'],
+          radius: ['42%', '63%'],
+          center: ['50%', '48%'],
           avoidLabelOverlap: true,
           label: {
             show: true,
@@ -854,8 +1040,8 @@
         if (grow && grow.days > 0) {
           series.push({
             type: 'pie',
-            radius: ['35%', '46%'],
-            center: ['38%', '50%'],
+            radius: ['29%', '38%'],
+            center: ['50%', '48%'],
             avoidLabelOverlap: true,
             label: {
               show: true,

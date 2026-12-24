@@ -254,6 +254,16 @@
     return fmtTemp(low) + '°–' + fmtTemp(high) + '°';
   }
 
+  // 地点环境三张图共用的顶部数据范围文本：YYYY/MM/DD – YYYY/MM/DD · 共 N 天
+  function envDaysRangeText(days) {
+    if (!days || !days.length) return '';
+    var first = days[0] && days[0].day ? String(days[0].day).replace(/-/g, '/') : '';
+    var last = days[days.length - 1] && days[days.length - 1].day ? String(days[days.length - 1].day).replace(/-/g, '/') : '';
+    if (!first || !last) return '';
+    if (first === last) return first + ' · 共 1 天';
+    return first + ' – ' + last + ' · 共 ' + days.length + ' 天';
+  }
+
   // 地点关联城市在某一天的天气记录（没有绑定城市或当天没记录时返回 null）
   function cityWeatherOn(locationId, day) {
     var loc = locationId ? state.locationById[locationId] : null;
@@ -2198,8 +2208,8 @@
         : '（城市均温叠加已关闭）。') : '') +
       ' 地点与时间范围、数据与「分析 → 地点环境」共用同一份每日环境记录。';
 
-    CH.renderEnvTemp('chartLocEnvTemp', { days: days, city: overlayCity ? cityDays : null, windowDays: 0 });
-    CH.renderSunTrend('chartLocEnvSun', { days: days, windowDays: 0 });
+    CH.renderEnvTemp('chartLocEnvTemp', { days: days, city: overlayCity ? cityDays : null, windowDays: 0, rangeText: envDaysRangeText(days) });
+    CH.renderSunTrend('chartLocEnvSun', { days: days, windowDays: 0, rangeText: envDaysRangeText(days) });
     setTimeout(function () { CH.resizeAll(); }, 60);
   }
 
@@ -2286,15 +2296,19 @@
       return out;
     }
 
+    var chartRangeText = envDaysRangeText(chartDays);
     CH.renderEnvTemp('chartEnvTemp', {
       days: chartDays,
       city: overlayCity ? cityDays : null,
       water: envEventPoints('water'),
       fert: envEventPoints('fertilize'),
-      windowDays: 0
+      windowDays: 0,
+      rangeText: chartRangeText
     });
-    CH.renderSunTrend('chartSunTrend', { days: chartDays, windowDays: 0 });
-    CH.renderEnvLevel('chartEnvLevel', ST.envLevelDistribution(visibleEnv, state.envLocation, bounds));
+    CH.renderSunTrend('chartSunTrend', { days: chartDays, windowDays: 0, rangeText: chartRangeText });
+    var levelDist = ST.envLevelDistribution(visibleEnv, state.envLocation, bounds);
+    levelDist.rangeText = chartRangeText;
+    CH.renderEnvLevel('chartEnvLevel', levelDist);
     renderEnvCalendar();
   }
 
@@ -3667,17 +3681,32 @@
   }
 
   function renderIntervalChart() {
+    var rangeSel = $('envRange');
+    var rangeText = '近 30 天';
+    if (rangeSel) {
+      var opt = Array.prototype.find.call(rangeSel.options, function (o) { return o.value === state.envRange; });
+      if (opt) rangeText = opt.text;
+    }
+    var windowDays = envWindowDays(state.envRange);
+    var sub = $('analysisIntervalSub');
+    if (sub) {
+      sub.textContent = windowDays > 0
+        ? '平均间隔、最近一次距今多久、下次大概什么时候 · 完整历史已绘制，默认展示' + rangeText + '（与地点环境一致），可拖动滑块或缩放查看其它区间'
+        : '平均间隔、最近一次距今多久、下次大概什么时候 · 完整历史已绘制';
+    }
+
     if (state.analysisPlant === 'all') {
       var series = [];
       activePlants().slice(0, 6).forEach(function (p, i) {
         var data = ST.intervalSeries(state.logs, p.id, 'water');
+        if (!data.series.length) return;
         series.push({
           name: p.name,
           color: PALETTE[i % PALETTE.length],
           points: data.series.map(function (d) { return { at: d.at, gap: d.gap }; })
         });
       });
-      CH.renderInterval('chartInterval', { series: series, avg: null });
+      CH.renderInterval('chartInterval', { series: series, avg: null, windowDays: windowDays });
       return;
     }
 
@@ -3691,7 +3720,8 @@
         { name: '浇水间隔', color: '#2563EB', points: water.series },
         { name: '施肥间隔', color: '#F59E0B', points: fert.series }
       ],
-      avg: { value: s.waterCount > 1 ? s.avgWater : null, color: '#2563EB', label: '浇水平均 ' + s.avgWater + ' 天' }
+      avg: { value: s.waterCount > 1 ? s.avgWater : null, color: '#2563EB', label: '浇水平均 ' + s.avgWater + ' 天' },
+      windowDays: windowDays
     });
   }
 
@@ -6747,6 +6777,7 @@
     $('envRange').addEventListener('change', function (e) {
       state.envRange = e.target.value;
       renderEnvPanel();
+      renderIntervalChart();
       // 趋势弹窗若开着（例如从地点卡片打开后叠加），同步范围
       if (!$('modalLocationEnv').hidden) {
         locEnvModalState.range = state.envRange;
@@ -6758,6 +6789,10 @@
       state.envRange = e.target.value;
       locEnvModalState.range = state.envRange;
       renderLocationEnvCharts();
+      if (state.view === 'analysis') {
+        $('envRange').value = state.envRange;
+        renderIntervalChart();
+      }
     });
     $('btnLocEnvEdit').addEventListener('click', function () {
       var locId = locEnvModalState.locationId;
