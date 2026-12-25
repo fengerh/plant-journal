@@ -4951,7 +4951,8 @@
       return;
     }
     if (backupDirHandle) {
-      hint.textContent = '固定备份目录：' + (backupDirHandle.name || '已选择') + '（导出直接写入该文件夹）';
+      var importPart = typeof window.showOpenFilePicker === 'function' ? '，导入选择默认从该目录打开' : '';
+      hint.textContent = '固定备份目录：' + (backupDirHandle.name || '已选择') + '（导出直接写入该文件夹' + importPart + '）';
       if (clearBtn) clearBtn.hidden = false;
       if (setBtn) setBtn.textContent = '重新选择目录';
     } else {
@@ -4993,6 +4994,28 @@
       refreshBackupDirHint();
       toast('已清除固定备份目录', 'ok');
     });
+  }
+
+  // 有固定备份目录时，用 showOpenFilePicker 的 startIn 直接打开该目录；否则退回普通文件选择器
+  function pickImportFiles() {
+    if (backupDirHandle && typeof window.showOpenFilePicker === 'function') {
+      window.showOpenFilePicker({
+        startIn: backupDirHandle,
+        multiple: true,
+        types: [{ description: '备份文件', accept: { 'application/json': ['.json'] } }]
+      }).then(function (handles) {
+        if (!handles || !handles.length) return;
+        return Promise.all(handles.map(function (h) { return h.getFile(); })).then(function (files) {
+          doImport(files);
+        });
+      }).catch(function (err) {
+        if (err && err.name === 'AbortError') return;
+        console.warn('[PJ] 从固定备份目录选择失败，改用默认选择器', err);
+        $('importFile').click();
+      });
+      return;
+    }
+    $('importFile').click();
   }
 
   function doExport(kind, triggerBtn) {
@@ -6884,9 +6907,9 @@
     $('btnClearBackupDir').addEventListener('click', clearBackupDir);
     $('btnImport').addEventListener('click', function () {
       setView('data');
-      setTimeout(function () { $('importFile').click(); }, 120);
+      setTimeout(pickImportFiles, 120);
     });
-    $('btnPickImport').addEventListener('click', function () { $('importFile').click(); });
+    $('btnPickImport').addEventListener('click', pickImportFiles);
     $('importFile').addEventListener('change', function (e) {
       // 先拷成数组，再清空 input（清空会让 FileList 变空）
       var files = Array.prototype.slice.call(e.target.files || []);
