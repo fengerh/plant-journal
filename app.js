@@ -277,28 +277,39 @@
       return '近 7 天最低 ' + fmtTemp(t.coldMin) + '℃' + day(t.coldMinDay) + '，低于舒适下限 ' +
         fmtTemp(t.comfort.min) + '℃ · ' + t.label;
     }
-    if (t.kind === 'hot-warn') {
-      return '近 7 天最高 ' + fmtTemp(t.heatMax) + '℃' + day(t.heatMaxDay) + '，高于舒适上限 ' +
-        fmtTemp(t.comfort.max) + '℃ · ' + t.label;
+    if (t.kind === 'hot-warn' || t.kind === 'hot-danger') {
+      var threshold = t.kind === 'hot-danger' ? t.heatAlarmAt : t.heatWarnAbove;
+      var seasonName = (t.seasonLabel || '当前') + '高温阈值';
+      if (t.heatTempKind === 'mean') {
+        return '近 7 天日均温 ' + fmtTemp(t.heatMax) + '℃' + day(t.heatMaxDay) +
+          (t.kind === 'hot-danger' ? '，达到' : '，高于') + seasonName + ' ' +
+          fmtTemp(threshold) + '℃ · ' + t.label;
+      }
+      return '近 7 天持续最高温 ' + fmtTemp(t.heatMax) + '℃' + day(t.heatMaxDay) +
+        (t.kind === 'hot-danger' ? '，达到' : '，高于') + seasonName + ' ' +
+        fmtTemp(threshold) + '℃ · ' + t.label;
     }
-    if (t.kind === 'hot-danger') {
-      return '近 7 天最高 ' + fmtTemp(t.heatMax) + '℃' + day(t.heatMaxDay) + '，达到 ' +
-        fmtTemp(t.comfort.alarmHigh) + '℃ · ' + t.label;
-    }
-    return '近 7 天 ' + fmtTemp(t.coldMin) + '–' + fmtTemp(t.heatMax) + '℃ · ' + t.label;
+    return '近 7 天最低 ' + fmtTemp(t.coldMin) + '℃' + day(t.coldMinDay) +
+      ' / 最高 ' + fmtTemp(t.heatRawMax) + '℃' + day(t.heatRawMaxDay) + ' · ' + t.label;
   }
 
   function tempChipTitle(t) {
     if (!t) return '';
     if (t.level === 'unknown') return '温度状态：近 7 天暂无温度数据（' + tempComfortLimitsText(t) + '）';
-    var parts = ['温度状态：' + t.label];
+    var parts = ['温度状态：' + t.label + (t.seasonLabel ? '（' + t.seasonLabel + '）' : '')];
     if (t.current !== null && t.current !== undefined) {
-      parts.push((t.source === 'log' ? '最近测温 ' : '当前 ') + fmtTemp(t.current) + '℃' +
+      parts.push((t.source === 'log' ? '最近测温 ' : '当前日均 ') + fmtTemp(t.current) + '℃' +
         (t.currentDay ? '（' + String(t.currentDay).slice(5) + '）' : ''));
     }
     parts.push('近 7 天最低 ' + fmtTemp(t.coldMin) + '℃（' + String(t.coldMinDay).slice(5) + '）');
-    parts.push('最高 ' + fmtTemp(t.heatMax) + '℃（' + String(t.heatMaxDay).slice(5) + '）');
-    parts.push(tempComfortLimitsText(t));
+    parts.push('日均温最高 ' + fmtTemp(t.heatMeanMax) + '℃（' + String(t.heatMeanMaxDay).slice(5) + '）');
+    parts.push('最高温 ' + fmtTemp(t.heatRawMax) + '℃（' + String(t.heatRawMaxDay).slice(5) + '）');
+    if (t.ignoredHighCount > 0) {
+      parts.push('已忽略 ' + t.ignoredHighCount + ' 天短时高温（最高温−日均温 > 5℃）');
+    }
+    parts.push('舒适 ' + tempComfortRangeText(t) + '，低温红灯 <' + fmtTemp(t.comfort.alarmLow) + '℃');
+    parts.push((t.seasonLabel || '当前') + '高温阈值 >' + fmtTemp(t.heatWarnAbove) + '℃ 黄灯 / ≥' +
+      fmtTemp(t.heatAlarmAt) + '℃ 红灯（季节放宽 +' + fmtTemp(t.highBonus) + '℃）');
     return parts.join(' · ');
   }
 
@@ -6107,14 +6118,14 @@
     var ok = v.cMin !== null && v.cMax !== null && v.cMin < v.cMax &&
       v.effLow !== null && v.effHigh !== null && v.effLow < v.cMin && v.effHigh > v.cMax;
     if (!ok) {
-      hint.textContent = '默认温度区间从低到高为 0 / 5 / 25 / 30℃（红 / 绿 / 绿 / 红）；只改绿灯舒适区间时，两侧红灯界限自动按上下各 5℃ 跟随，手动改过红灯界限后以手动值为准。';
+      hint.textContent = '默认温度区间从低到高为 0 / 5 / 25 / 30℃（红 / 绿 / 绿 / 红）；只改绿灯舒适区间时，两侧红灯界限自动按上下各 5℃ 跟随，手动改过红灯界限后以手动值为准。高温预警按季节放宽阈值（春/秋 +2℃、夏 +0℃、冬 +4℃），最高温高于日均温 5℃ 以上按短时波动忽略。';
       return;
     }
     hint.textContent = '当前判定：<' + fmtTemp(v.effLow) + '℃ 红灯冻伤 · ' +
       fmtTemp(v.effLow) + '–' + fmtTemp(v.cMin) + '℃ 黄灯低温 · ' +
       fmtTemp(v.cMin) + '–' + fmtTemp(v.cMax) + '℃ 绿灯正常 · ' +
       fmtTemp(v.cMax) + '–' + fmtTemp(v.effHigh) + '℃ 黄灯偏热 · ≥' +
-      fmtTemp(v.effHigh) + '℃ 红灯高温（只改舒适区间时红灯界限自动按上下各 5℃ 跟随）';
+      fmtTemp(v.effHigh) + '℃ 红灯高温（高温阈值按季节自动放宽，最高温高于日均温 5℃ 以上按短时波动忽略）';
   }
 
   function syncPlantTempInputs() {

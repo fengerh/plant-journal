@@ -665,20 +665,27 @@ h1, h2, h3, h4 { margin: 0; font-weight: 700; letter-spacing: -0.01em; }
   background: var(--text-3);
   box-shadow: 0 2px 8px rgba(16, 40, 34, 0.18);
 }
-/* 绿灯：浅绿 + 高透明度，表示无重大问题，不抢注意力 */
+/* 绿灯：尺寸最小（18px）+ 浅绿 + 高透明度，表示无重大问题，不抢注意力 */
 .temp-lamp.is-ok {
+  width: 18px;
+  height: 18px;
+  border-width: 1.5px;
   background: #86EFAC;
   opacity: 0.4;
   box-shadow: 0 1px 4px rgba(16, 40, 34, 0.10);
 }
-/* 黄灯：50% 半透明，提示需要提前关注 */
+/* 黄灯：中等尺寸（24px）+ 50% 半透明，提示需要提前关注 */
 .temp-lamp.is-warn {
+  width: 24px;
+  height: 24px;
   background: radial-gradient(circle at 35% 30%, #FDE68A, #F59E0B 78%);
   opacity: 0.5;
   box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.22), 0 1px 5px rgba(16, 40, 34, 0.14);
 }
-/* 红灯：高饱和不透明 + 光晕，最醒目 */
+/* 红灯：尺寸最大（30px）+ 高饱和不透明 + 光晕，最醒目 */
 .temp-lamp.is-danger {
+  width: 30px;
+  height: 30px;
   background: radial-gradient(circle at 35% 30%, #F87171, #B91C1C 72%);
   opacity: 1;
   box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.36), 0 0 12px rgba(220, 38, 38, 0.55), 0 2px 8px rgba(16, 40, 34, 0.22);
