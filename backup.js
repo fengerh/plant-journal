@@ -8,7 +8,7 @@
   'use strict';
 
   var APP_ID = 'plant-journal';
-  var SCHEMA = 7;   // 7：新增 cities / cityWeather，地点支持 cityId 绑定
+  var SCHEMA = 8;   // 8：植物新增 tempComfortMin/Max 与 tempAlarmLow/High（温度舒适区间与红灯界限）
   var CHUNK = 12;
 
   var TYPES = ['water', 'fertilize', 'repot', 'prune', 'temp', 'note'];
@@ -531,6 +531,26 @@
       lightMax = swap;
     }
 
+    // 温度舒适区间（绿灯）与红灯界限：缺省按 5–25℃ / 0–30℃；旧数据/旧备份自动补齐
+    var tempMin = num(raw.tempComfortMin, null);
+    var tempMax = num(raw.tempComfortMax, null);
+    if (tempMin === null || tempMin < -20 || tempMin > 60) tempMin = 5;
+    if (tempMax === null || tempMax < -20 || tempMax > 60) tempMax = 25;
+    if (tempMin > tempMax) {
+      var ts = tempMin;
+      tempMin = tempMax;
+      tempMax = ts;
+    }
+    if (tempMin === tempMax) { tempMin = 5; tempMax = 25; }
+    var tempAlarmLow = num(raw.tempAlarmLow, null);
+    var tempAlarmHigh = num(raw.tempAlarmHigh, null);
+    if (tempAlarmLow === null || tempAlarmLow < -30 || tempAlarmLow > 60 || tempAlarmLow >= tempMin) {
+      tempAlarmLow = Math.round((tempMin - 5) * 10) / 10;
+    }
+    if (tempAlarmHigh === null || tempAlarmHigh < -30 || tempAlarmHigh > 60 || tempAlarmHigh <= tempMax) {
+      tempAlarmHigh = Math.round((tempMax + 5) * 10) / 10;
+    }
+
     return {
       id: typeof raw.id === 'string' && raw.id ? raw.id : global.PJDB.uid('plant'),
       name: name.slice(0, 40),
@@ -547,6 +567,10 @@
       })(),
       ventilationNeed: ['通风良好', '一般', '耐闷'].indexOf(raw.ventilationNeed) >= 0 ? raw.ventilationNeed : '',
       ventilationNote: str(raw.ventilationNote, 100),
+      tempComfortMin: tempMin,
+      tempComfortMax: tempMax,
+      tempAlarmLow: tempAlarmLow,
+      tempAlarmHigh: tempAlarmHigh,
       coverPhotoId: typeof raw.coverPhotoId === 'string' ? raw.coverPhotoId : '',
       note: str(raw.note, 200),
       waterRule: cleanRule(raw.waterRule),

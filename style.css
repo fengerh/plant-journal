@@ -622,6 +622,121 @@ h1, h2, h3, h4 { margin: 0; font-weight: 700; letter-spacing: -0.01em; }
 .chip.warn { background: rgba(245, 158, 11, 0.14); color: #B45309; }
 .chip.blue { background: rgba(37, 99, 235, 0.1); color: var(--blue); }
 
+/* 温度状态胶囊：绿 / 黄 / 红三色灯点 */
+.chip-temp { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.chip-temp .temp-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--text-3); }
+.chip-temp.is-ok { background: rgba(22, 163, 74, 0.11); color: #15803D; }
+.chip-temp.is-ok .temp-dot { background: #16A34A; box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.18); }
+.chip-temp.is-warn { background: rgba(245, 158, 11, 0.18); color: #92400E; box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.45); }
+.chip-temp.is-warn .temp-dot { background: #F59E0B; box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.22); }
+.chip-temp.is-danger { background: rgba(220, 38, 38, 0.14); color: #B91C1C; font-weight: 700; box-shadow: inset 0 0 0 1px rgba(220, 38, 38, 0.45); }
+.chip-temp.is-danger .temp-dot { background: #DC2626; box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.2); }
+.chip-temp.is-unknown { background: var(--line-2); color: var(--text-3); }
+
+/* 植物卡片照片右上角：温度三色灯 + 浇水/施肥徽标 */
+.plant-top-tags {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 18px);
+  pointer-events: none;
+}
+.plant-top-tags .plant-badge {
+  position: static;
+  top: auto;
+  right: auto;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.temp-lamp {
+  display: block;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.95);
+  background: var(--text-3);
+  box-shadow: 0 2px 8px rgba(16, 40, 34, 0.18);
+}
+/* 绿灯：浅绿 + 高透明度，表示无重大问题，不抢注意力 */
+.temp-lamp.is-ok {
+  background: #86EFAC;
+  opacity: 0.4;
+  box-shadow: 0 1px 4px rgba(16, 40, 34, 0.10);
+}
+/* 黄灯：50% 半透明，提示需要提前关注 */
+.temp-lamp.is-warn {
+  background: radial-gradient(circle at 35% 30%, #FDE68A, #F59E0B 78%);
+  opacity: 0.5;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.22), 0 1px 5px rgba(16, 40, 34, 0.14);
+}
+/* 红灯：高饱和不透明 + 光晕，最醒目 */
+.temp-lamp.is-danger {
+  background: radial-gradient(circle at 35% 30%, #F87171, #B91C1C 72%);
+  opacity: 1;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.36), 0 0 12px rgba(220, 38, 38, 0.55), 0 2px 8px rgba(16, 40, 34, 0.22);
+}
+.plant-card.is-temp-warn::after,
+.plant-card.is-temp-danger::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius);
+  pointer-events: none;
+  z-index: 2;
+  box-shadow: inset 0 0 0 1.5px rgba(245, 158, 11, 0.72);
+}
+.plant-card.is-temp-danger::after { box-shadow: inset 0 0 0 1.5px rgba(220, 38, 38, 0.7); }
+
+/* 植物表单：温度区间（单行 4 格，左→右：红灯下限 / 绿灯下限 / 绿灯上限 / 红灯上限） */
+#formPlant .field.temp-field { flex-direction: column; align-items: stretch; gap: 6px; }
+#formPlant .field.temp-field > span:first-child { min-width: 0; white-space: normal; line-height: 1.6; }
+.temp-legend { font-style: normal; font-weight: 600; font-size: 11px; padding: 1px 5px; border-radius: 999px; white-space: nowrap; }
+.temp-legend.is-alarm { color: #B91C1C; background: rgba(220, 38, 38, 0.12); }
+.temp-legend.is-comfort { color: #15803D; background: rgba(22, 163, 74, 0.12); }
+.temp-bounds {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  align-items: stretch;
+  width: 100%;
+  min-width: 0;
+}
+.temp-bound {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 4px 5px;
+  border-radius: 11px;
+  cursor: text;
+}
+.temp-bound.is-alarm { background: rgba(220, 38, 38, 0.07); box-shadow: inset 0 0 0 1.5px rgba(220, 38, 38, 0.45); }
+.temp-bound.is-comfort { background: rgba(22, 163, 74, 0.08); box-shadow: inset 0 0 0 1.5px rgba(22, 163, 74, 0.45); }
+.temp-bound.is-alarm:focus-within { box-shadow: inset 0 0 0 1.5px rgba(220, 38, 38, 0.8), 0 0 0 3px rgba(220, 38, 38, 0.12); }
+.temp-bound.is-comfort:focus-within { box-shadow: inset 0 0 0 1.5px rgba(22, 163, 74, 0.8), 0 0 0 3px rgba(22, 163, 74, 0.12); }
+.temp-bound .input-unit { width: 100%; min-width: 0; gap: 2px; }
+.temp-bound input[type="number"] {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  padding: 7px 2px;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: none;
+}
+.temp-bound .input-unit span { min-width: 0; font-size: 10.5px; color: var(--text-3); }
+.temp-bound.is-alarm input { color: #B91C1C; }
+.temp-bound.is-comfort input { color: #15803D; }
+
 /* ================= 地点卡片 ================= */
 .location-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(288px, 1fr)); gap: 14px; }
 
@@ -1620,7 +1735,43 @@ h1, h2, h3, h4 { margin: 0; font-weight: 700; letter-spacing: -0.01em; }
 }
 
 .modal-card-sm { width: min(440px, 100%); }
+.modal-card-import { width: min(640px, 100%); }
 .modal-center { align-items: center; }
+
+/* 导入确认：新增项 / 重复项扫描结果 */
+.import-scan { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.import-scan-group {
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-2);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.import-scan-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.import-scan-head strong { font-size: 12.5px; color: var(--text); }
+.import-scan-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 160px;
+  overflow: auto;
+  font-size: 12px;
+  color: var(--text-2);
+  line-height: 1.45;
+}
+.import-scan-list li { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.import-scan-list li b { flex: none; font-weight: 600; color: var(--text); }
+.import-scan-list li .names { color: var(--text-3); overflow-wrap: anywhere; }
+.import-scan-list li.import-scan-empty { color: var(--text-3); font-size: 11.5px; }
+.hint.import-warn { margin-top: 8px; padding: 7px 10px; border-radius: var(--radius-xs); background: rgba(245, 158, 11, 0.12); color: #92400E; }
+.import-scan + .hint, #importActionHint { margin-top: 10px; }
+#importActionHint b { color: var(--text); font-weight: 600; }
+@media (max-width: 560px) {
+  .import-scan { grid-template-columns: 1fr; }
+}
 
 @keyframes pop {
   from { opacity: 0; transform: translateY(14px) scale(0.97); }

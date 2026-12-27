@@ -240,6 +240,94 @@
     return String(n);
   }
 
+  /* ================= 温度舒适区间 / 近 7 天温度状态 ================= */
+
+  function tempComfortRangeText(t) {
+    if (!t || !t.comfort) return '—';
+    return fmtTemp(t.comfort.min) + '–' + fmtTemp(t.comfort.max) + '℃';
+  }
+
+  function tempComfortLimitsText(t) {
+    if (!t || !t.comfort) return '';
+    return '舒适 ' + tempComfortRangeText(t) + '，红灯界限 <' +
+      fmtTemp(t.comfort.alarmLow) + '℃ / ≥' + fmtTemp(t.comfort.alarmHigh) + '℃';
+  }
+
+  function tempStatusValue(t) {
+    if (!t || t.level === 'unknown') return null;
+    if (t.kind === 'cold-danger' || t.kind === 'cold-warn') return t.coldMin;
+    if (t.kind === 'hot-warn' || t.kind === 'hot-danger') return t.heatMax;
+    return t.current !== null && t.current !== undefined ? t.current : null;
+  }
+
+  function tempChipText(t) {
+    if (!t || t.level === 'unknown') return '暂无温度';
+    var v = tempStatusValue(t);
+    return (v === null || v === undefined ? '—' : fmtTemp(v) + '℃') + ' ' + t.short;
+  }
+
+  function tempStatusPhrase(t) {
+    if (!t || t.level === 'unknown') return '近 7 天暂无温度数据';
+    var day = function (d) { return d ? ' ' + String(d).slice(5) : ''; };
+    if (t.kind === 'cold-danger') {
+      return '近 7 天最低 ' + fmtTemp(t.coldMin) + '℃' + day(t.coldMinDay) + '，低于 ' +
+        fmtTemp(t.comfort.alarmLow) + '℃ · ' + t.label;
+    }
+    if (t.kind === 'cold-warn') {
+      return '近 7 天最低 ' + fmtTemp(t.coldMin) + '℃' + day(t.coldMinDay) + '，低于舒适下限 ' +
+        fmtTemp(t.comfort.min) + '℃ · ' + t.label;
+    }
+    if (t.kind === 'hot-warn') {
+      return '近 7 天最高 ' + fmtTemp(t.heatMax) + '℃' + day(t.heatMaxDay) + '，高于舒适上限 ' +
+        fmtTemp(t.comfort.max) + '℃ · ' + t.label;
+    }
+    if (t.kind === 'hot-danger') {
+      return '近 7 天最高 ' + fmtTemp(t.heatMax) + '℃' + day(t.heatMaxDay) + '，达到 ' +
+        fmtTemp(t.comfort.alarmHigh) + '℃ · ' + t.label;
+    }
+    return '近 7 天 ' + fmtTemp(t.coldMin) + '–' + fmtTemp(t.heatMax) + '℃ · ' + t.label;
+  }
+
+  function tempChipTitle(t) {
+    if (!t) return '';
+    if (t.level === 'unknown') return '温度状态：近 7 天暂无温度数据（' + tempComfortLimitsText(t) + '）';
+    var parts = ['温度状态：' + t.label];
+    if (t.current !== null && t.current !== undefined) {
+      parts.push((t.source === 'log' ? '最近测温 ' : '当前 ') + fmtTemp(t.current) + '℃' +
+        (t.currentDay ? '（' + String(t.currentDay).slice(5) + '）' : ''));
+    }
+    parts.push('近 7 天最低 ' + fmtTemp(t.coldMin) + '℃（' + String(t.coldMinDay).slice(5) + '）');
+    parts.push('最高 ' + fmtTemp(t.heatMax) + '℃（' + String(t.heatMaxDay).slice(5) + '）');
+    parts.push(tempComfortLimitsText(t));
+    return parts.join(' · ');
+  }
+
+  function tempFlagText(t) {
+    if (!t || t.level === 'unknown' || t.level === 'ok') return '';
+    if (t.kind === 'cold-danger') return '❄ 冻伤警报';
+    if (t.kind === 'cold-warn') return '❄ 低温预警';
+    if (t.kind === 'hot-warn') return '🔥 偏热预警';
+    if (t.kind === 'hot-danger') return '🔥 高温警报';
+    return '⚠ 温度预警';
+  }
+
+  function tempIssueTitle(t) {
+    if (!t) return '';
+    if (t.kind === 'cold-danger') return '温度一级警报：冻伤风险';
+    if (t.kind === 'cold-warn') return '温度黄灯：低温不生长';
+    if (t.kind === 'hot-warn') return '温度黄灯：偏热';
+    if (t.kind === 'hot-danger') return '温度一级警报：高温不生长';
+    return '温度状态';
+  }
+
+  function buildTempChip(t, extraClass) {
+    var chip = mk('span', 'chip chip-temp is-' + (t.level || 'unknown') + (extraClass ? ' ' + extraClass : ''));
+    chip.appendChild(mk('i', 'temp-dot'));
+    chip.appendChild(document.createTextNode(tempChipText(t)));
+    chip.title = tempChipTitle(t);
+    return chip;
+  }
+
   function weekdayName(day) {
     var d = new Date(String(day) + 'T12:00:00');
     if (isNaN(d.getTime())) return '';
@@ -346,7 +434,9 @@
   }
 
   function statsOf(plant) {
-    return ST.plantStats(plant, state.logs, null, state.envLatestByLoc);
+    var s = ST.plantStats(plant, state.logs, null, state.envLatestByLoc);
+    s.tempComfort = ST.tempComfortStatus(plant, state.dailyEnv, state.logs, null);
+    return s;
   }
 
   /* ================= 导航 ================= */
@@ -445,6 +535,17 @@
     var greet = hour < 6 ? '夜深了' : hour < 11 ? '早上好' : hour < 14 ? '中午好' : hour < 18 ? '下午好' : '晚上好';
 
     var dueWater = ov.dueList.filter(function (d) { return d.kind === 'water'; });
+    var tempRisks = activePlants().map(function (p) {
+      return { plant: p, stat: ST.tempComfortStatus(p, state.dailyEnv, state.logs, null) };
+    }).filter(function (x) {
+      return x.stat.level === 'warn' || x.stat.level === 'danger';
+    });
+    tempRisks.sort(function (a, b) {
+      var rank = { danger: 2, warn: 1 };
+      var d = (rank[b.stat.level] || 0) - (rank[a.stat.level] || 0);
+      if (d) return d;
+      return String(a.plant.name).localeCompare(String(b.plant.name), 'zh');
+    });
 
     $('heroEyebrow').textContent = greet + ' · ' + ST.fmtDate(new Date());
     if (!ov.plantCount) {
@@ -453,6 +554,9 @@
     } else if (dueWater.length) {
       $('heroTitle').textContent = '有 ' + dueWater.length + ' 株植物该浇水了';
       $('heroDesc').textContent = '最近一次浇水距今天数已达到它们的提醒阈值，点开卡片就能一键补记。';
+    } else if (tempRisks.length) {
+      $('heroTitle').textContent = '有 ' + tempRisks.length + ' 株植物温度异常';
+      $('heroDesc').textContent = '近 7 天环境温度超出了它们的舒适区间，请查看下方「温度预警」。';
     } else {
       $('heroTitle').textContent = '今天没有急事，安心赏叶';
       $('heroDesc').textContent = '在养 ' + ov.plantCount + ' 株植物，最近 7 天已记录 ' + ov.last7 + ' 次养护。';
@@ -496,6 +600,38 @@
       ov.dueList.slice(0, 6).forEach(function (entry) {
         dueHost.appendChild(dueItem(entry));
       });
+    }
+
+    // 温度预警：黄灯 / 红灯植物单独列出，点击进入植物详情
+    var tempPanel = $('overviewTempPanel');
+    var tempHost = $('overviewTemp');
+    if (tempPanel && tempHost) {
+      clear(tempHost);
+      if (!tempRisks.length) {
+        tempPanel.hidden = true;
+      } else {
+        tempPanel.hidden = false;
+        var dangerCount = tempRisks.filter(function (x) { return x.stat.level === 'danger'; }).length;
+        var tempSub = $('overviewTempSub');
+        if (tempSub) {
+          tempSub.textContent = '共 ' + tempRisks.length + ' 株温度异常' +
+            (dangerCount ? '（红灯 ' + dangerCount + ' 株）' : '') +
+            ' · 按近 7 天环境最低 / 最高温与植物舒适区间对比';
+        }
+        tempRisks.slice(0, 6).forEach(function (entry) {
+          var stat = entry.stat;
+          var item = mk('div', 'due-item temp-due ' + (stat.level === 'danger' ? 'is-overdue' : 'is-due'));
+          item.appendChild(mk('span', 'dot'));
+          var txt = mk('div', 'txt');
+          txt.appendChild(mk('strong', null, entry.plant.name));
+          var locName = locationLabel(entry.plant);
+          txt.appendChild(mk('span', null, (locName ? locName + ' · ' : '') + tempStatusPhrase(stat)));
+          item.appendChild(txt);
+          item.title = tempChipTitle(stat);
+          item.addEventListener('click', function () { openPlant(entry.plant.id); });
+          tempHost.appendChild(item);
+        });
+      }
     }
 
     var locHost = $('overviewLocations');
@@ -696,6 +832,7 @@
 
   function plantCard(plant) {
     var stats = statsOf(plant);
+    var tempStat = stats.tempComfort;
     var card = mk('div', 'plant-card');
     card.addEventListener('click', function () { openPlant(plant.id); });
 
@@ -714,7 +851,21 @@
     var badge = badgeFor(stats);
     var badgeEl = mk('span', 'plant-badge' + (badge.cls ? ' ' + badge.cls : ''), badge.text);
     if (badge.title) badgeEl.title = badge.title;
-    cover.appendChild(badgeEl);
+
+    // 温度状态：只显示当前状态对应的一个圆点（绿/黄/红）+ 浇水/施肥徽标，统一固定在照片右上角
+    var topTags = mk('div', 'plant-top-tags');
+    if (tempStat && tempStat.level !== 'unknown') {
+      var tempLamp = mk('span', 'temp-lamp is-' + tempStat.level);
+      tempLamp.title = tempChipTitle(tempStat);
+      tempLamp.setAttribute('role', 'img');
+      tempLamp.setAttribute('aria-label', '温度状态：' + tempStat.label);
+      topTags.appendChild(tempLamp);
+    }
+    topTags.appendChild(badgeEl);
+    if (!plant.archived && tempStat && (tempStat.level === 'warn' || tempStat.level === 'danger')) {
+      card.classList.add(tempStat.level === 'danger' ? 'is-temp-danger' : 'is-temp-warn');
+    }
+    cover.appendChild(topTags);
     card.appendChild(cover);
 
     var body = mk('div', 'plant-body');
@@ -768,6 +919,7 @@
     var root = scope || document;
     if (!root.querySelectorAll) return;
     Array.prototype.forEach.call(root.querySelectorAll('.plant-meta .chip'), function (el) {
+      if (el.classList.contains('chip-temp')) return; // 温度胶囊使用自己的完整提示
       var text = (el.textContent || '').trim();
       var hint = el.getAttribute('data-band-hint') || '';
       var truncated = el.scrollWidth > el.clientWidth + 1;
@@ -2590,6 +2742,9 @@
     var heroLight = ST.lightDemandText(plant);
     if (heroLight) chips.appendChild(mk('span', 'chip muted', '☀️ ' + heroLight));
     if (plant.pottedAt) chips.appendChild(mk('span', 'chip muted', '🪴 上盆 ' + plant.pottedAt));
+    if (stats.tempComfort && stats.tempComfort.level !== 'unknown') {
+      chips.appendChild(buildTempChip(stats.tempComfort));
+    }
     chips.appendChild(mk('span', 'chip' + (plant.archived ? ' muted' : ''), plant.archived ? '已归档' : '在养'));
     info.appendChild(chips);
 
@@ -3151,8 +3306,19 @@
       addIssue('施肥无记录', '还没有施肥记录，建议补一条作为周期参考。', '去记施肥', function () { goLogView('fertilize', 'all', plant.id); });
     } else if (stats.fertStatus === 'overdue') {
       addIssue('施肥已逾期', '距上次施肥 ' + stats.daysSinceFert + ' 天，已超过计划间隔。', '去记施肥', function () { goLogView('fertilize', 'all', plant.id); });
-    } else if (stats.fertStatus === 'due') {
+    } else     if (stats.fertStatus === 'due') {
       addIssue('该施肥了', '距上次施肥 ' + stats.daysSinceFert + ' 天，接近计划时间。', '去记施肥', function () { goLogView('fertilize', 'all', plant.id); });
+    }
+
+    var tcIssue = stats.tempComfort;
+    if (tcIssue && (tcIssue.level === 'warn' || tcIssue.level === 'danger')) {
+      addIssue(tempIssueTitle(tcIssue),
+        tempStatusPhrase(tcIssue) + '；' + tempComfortLimitsText(tcIssue) + '。',
+        plant.locationId ? '去记环境' : '去设置地点',
+        function () {
+          if (plant.locationId) openEnvModal(plant.locationId);
+          else openPlantModal(plant);
+        });
     }
 
     if (!plant.locationId) {
@@ -3223,6 +3389,16 @@
       ['浇水周期', waterRule + (waterBands ? '；温度分档：' + waterBands : '')],
       ['施肥周期', fertRule + (fertBands ? '；温度分档：' + fertBands : '')],
       ['当前温度', tempText],
+      ['温度舒适区间', (function () {
+        var tc = stats.tempComfort ? stats.tempComfort.comfort : ST.tempComfortOf(plant);
+        return fmtTemp(tc.min) + '–' + fmtTemp(tc.max) + '℃（绿灯；红灯 <' +
+          fmtTemp(tc.alarmLow) + '℃ 或 ≥' + fmtTemp(tc.alarmHigh) + '℃）';
+      })()],
+      ['温度状态', (function () {
+        var tcStat = stats.tempComfort;
+        if (!tcStat || tcStat.level === 'unknown') return '暂无近 7 天温度数据';
+        return tcStat.label + '（' + tempComfortLimitsText(tcStat) + '）· ' + tempStatusPhrase(tcStat);
+      })()],
       ['当前判断', '浇水 ' + statusLabel(stats.waterStatus) + '（阈值 ' + stats.waterPlan.trigger +
         ' 天）· 施肥 ' + statusLabel(stats.fertStatus) + '（阈值 ' + stats.fertPlan.trigger + ' 天）'],
       ['浇水次数', stats.waterCount + ' 次（平均 ' + (stats.waterCount > 1 ? stats.avgWater + ' 天' : '—') + '）'],
@@ -5079,6 +5255,154 @@
     return '';
   }
 
+  var IMPORT_LOG_LABELS = { water: '浇水', fertilize: '施肥', repot: '换盆', prune: '修剪', temp: '温度', note: '笔记' };
+
+  function importKeyOf(field, raw) {
+    if (!raw || typeof raw !== 'object') return '';
+    if (field === 'plants' || field === 'locations' || field === 'cities' || field === 'logs') {
+      return typeof raw.id === 'string' && raw.id ? raw.id : '';
+    }
+    if (field === 'cityWeather') {
+      if (typeof raw.cityDay === 'string' && raw.cityDay) return raw.cityDay;
+      return (raw.cityId && raw.day) ? raw.cityId + '|' + raw.day : '';
+    }
+    if (field === 'dailyEnv') {
+      if (typeof raw.locationDay === 'string' && raw.locationDay) return raw.locationDay;
+      return (raw.locationId && raw.day) ? raw.locationId + '|' + raw.day : '';
+    }
+    return '';
+  }
+
+  function importRecordName(field, raw) {
+    if (!raw || typeof raw !== 'object') return '';
+    if (field === 'plants' || field === 'locations' || field === 'cities') return raw.name || '';
+    if (field === 'cityWeather') {
+      var parts = [];
+      if (raw.day) parts.push(String(raw.day).slice(5));
+      if (raw.weather) parts.push(raw.weather);
+      return parts.join(' ') || (raw.day || '');
+    }
+    if (field === 'dailyEnv') return raw.day ? String(raw.day).slice(5) : '';
+    if (field === 'logs') {
+      var label = IMPORT_LOG_LABELS[raw.type] || raw.type || '记录';
+      var d = raw.at ? String(raw.at).slice(0, 10) : '';
+      return d ? label + ' ' + d.slice(5) : label;
+    }
+    return '';
+  }
+
+  function importPhotoName(raw) {
+    if (!raw) return '';
+    var d = raw.takenAt ? String(raw.takenAt).slice(0, 10) : '';
+    var note = raw.note ? String(raw.note).slice(0, 20) : '';
+    if (note && d) return note + ' ' + d.slice(5);
+    if (note) return note;
+    if (d) return d.slice(5);
+    return raw.id ? String(raw.id).slice(0, 12) : '';
+  }
+
+  // 多选多个数据包（完整备份 / 仅数据）时，按导出时间从旧到新合并记录：后导出的同 key 记录覆盖旧值
+  function mergeDataPayloads(items) {
+    var packs = [];
+    items.forEach(function (it, idx) {
+      if (it.kind === 'photos') return;
+      var t = Date.parse(BK.dataTimeOf(it.payload) || it.payload.exportedAt || '') || 0;
+      packs.push({ t: t, idx: idx, item: it });
+    });
+    packs.sort(function (a, b) { return a.t - b.t || a.idx - b.idx; });
+    if (!packs.length) return { payload: null, dataTime: '', packCount: 0 };
+    var merged = {
+      app: 'plant-journal',
+      schema: BK.SCHEMA,
+      kind: 'full',
+      exportedAt: '',
+      dataUpdatedAt: '',
+      sortDefaults: undefined,
+      plants: [], locations: [], cities: [], cityWeather: [], dailyEnv: [], logs: [], photos: []
+    };
+    ['locations', 'plants', 'cities', 'cityWeather', 'dailyEnv', 'logs'].forEach(function (field) {
+      var map = {};
+      var order = [];
+      packs.forEach(function (p) {
+        var arr = p.item.payload[field];
+        if (!Array.isArray(arr)) return;
+        arr.forEach(function (raw) {
+          var key = importKeyOf(field, raw);
+          if (!key) return;
+          if (!Object.prototype.hasOwnProperty.call(map, key)) order.push(key);
+          map[key] = raw;
+        });
+      });
+      merged[field] = order.map(function (k) { return map[k]; });
+    });
+    var latest = packs[packs.length - 1].item.payload;
+    merged.kind = latest.kind === 'data' ? 'data' : 'full';
+    merged.exportedAt = latest.exportedAt || '';
+    merged.dataUpdatedAt = BK.dataTimeOf(latest) || '';
+    packs.forEach(function (p) {
+      if (p.item.payload.sortDefaults) merged.sortDefaults = p.item.payload.sortDefaults;
+    });
+    return { payload: merged, dataTime: BK.dataTimeOf(latest) || '', packCount: packs.length };
+  }
+
+  // 合并所有选中文件里的照片引用：同 id 合并 plantIds，其余字段取 takenAt 较新的那条
+  function mergePhotoRefs(items) {
+    var map = {};
+    var order = [];
+    items.forEach(function (it) {
+      var arr = Array.isArray(it.payload.photos) ? it.payload.photos : [];
+      arr.forEach(function (raw) {
+        if (!raw || typeof raw !== 'object') return;
+        var id = typeof raw.id === 'string' && raw.id ? raw.id : '';
+        if (!id) return;
+        var prev = map[id];
+        if (!prev) {
+          map[id] = JSON.parse(JSON.stringify(raw));
+          order.push(id);
+          return;
+        }
+        var next = JSON.parse(JSON.stringify(raw));
+        var ids = [];
+        [prev, next].forEach(function (p) {
+          var list = Array.isArray(p.plantIds) && p.plantIds.length ? p.plantIds : (p.plantId ? [p.plantId] : []);
+          list.forEach(function (pid) {
+            if (typeof pid === 'string' && pid && ids.indexOf(pid) < 0) ids.push(pid);
+          });
+        });
+        var newer = String(next.takenAt || '') >= String(prev.takenAt || '') ? next : prev;
+        var older = newer === next ? prev : next;
+        var merged = Object.assign({}, older, newer);
+        if (ids.length) {
+          merged.plantIds = ids;
+          if (!merged.plantId || ids.indexOf(merged.plantId) < 0) merged.plantId = ids[0];
+        }
+        if (!merged.note && older.note) merged.note = older.note;
+        if (!merged.blobHash && older.blobHash) merged.blobHash = older.blobHash;
+        map[id] = merged;
+      });
+    });
+    return order.map(function (k) { return map[k]; });
+  }
+
+  // 合并所有选中文件里的照片文件（photoBlobs），按内容 hash 去重
+  function mergePhotoBlobs(items) {
+    var map = {};
+    items.forEach(function (it) {
+      var arr = Array.isArray(it.payload.photoBlobs) ? it.payload.photoBlobs : [];
+      arr.forEach(function (raw) {
+        if (!raw || typeof raw !== 'object') return;
+        var hash = typeof raw.hash === 'string' ? raw.hash : '';
+        if (!hash || !raw.data || typeof raw.data !== 'string') return;
+        var prev = map[hash];
+        if (!prev) { map[hash] = raw; return; }
+        if ((!prev.thumb || typeof prev.thumb !== 'string') && raw.thumb && typeof raw.thumb === 'string') {
+          map[hash] = raw;
+        }
+      });
+    });
+    return Object.keys(map).map(function (k) { return map[k]; });
+  }
+
   function doImport(files) {
     var list = Array.prototype.slice.call(files || []);
     if (!list.length) return;
@@ -5097,119 +5421,319 @@
     });
 
     Promise.all(reads).then(function (items) {
-      // 数据：取数据时间最新的那个包
-      var dataPick = null;
-      items.forEach(function (it) {
-        if (it.kind === 'photos') return;
-        var t = Date.parse(BK.dataTimeOf(it.payload) || it.payload.exportedAt || '') || 0;
-        if (!dataPick || t > dataPick.t) dataPick = { t: t, item: it };
-      });
-
-      // 照片：合并所有含照片的包，按 id 去重（保留较新的 takenAt）
-      var photoMap = {};
+      var dataMerged = mergeDataPayloads(items);
+      var photos = mergePhotoRefs(items);
+      var photoBlobs = mergePhotoBlobs(items);
       var photoTime = 0;
-      var photoCount = 0;
       items.forEach(function (it) {
-        var ph = it.payload.photos;
-        if (Array.isArray(ph) && ph.length) {
-          ph.forEach(function (p) {
-            if (!p || !p.id) return;
-            var prev = photoMap[p.id];
-            if (!prev || String(p.takenAt || '') > String(prev.takenAt || '')) photoMap[p.id] = p;
-          });
-          photoCount += ph.length;
-        }
+        if (it.kind === 'data') return;
         var t = Date.parse(photoTimeOf(it.payload) || '') || 0;
         if (t > photoTime) photoTime = t;
       });
-      var photos = Object.keys(photoMap).map(function (k) { return photoMap[k]; });
-
       pendingImport = {
         items: items,
-        dataPayload: dataPick ? dataPick.item.payload : null,
-        dataTime: dataPick ? BK.dataTimeOf(dataPick.item.payload) : '',
+        dataPayload: dataMerged.payload,
+        dataTime: dataMerged.dataTime,
+        dataPackCount: dataMerged.packCount,
         photos: photos,
+        photoBlobs: photoBlobs,
+        photosForImport: photos,
         photoTime: photoTime ? new Date(photoTime).toISOString() : '',
-        photoCount: photoCount
+        photoCount: items.reduce(function (n, it) {
+          return n + (Array.isArray(it.payload.photos) ? it.payload.photos.length : 0);
+        }, 0),
+        scan: null
       };
-      fillImportPlan();
+      return fillImportPlan();
     }).catch(function (err) {
       $('importHint').textContent = '导入失败：' + (err && err.message ? err.message : err);
       toast('导入失败：' + (err && err.message ? err.message : err), 'error');
     });
   }
 
-  function applyImportRow(kind, available, fileTime, localTime, note, missingCount) {
+  // 扫描：按 key 对比所选文件与本机，统计新增 / 已存在，并检查照片文件与植物关联
+  function scanImportPlan(plan, local, localBlobs) {
+    var scan = {
+      data: { hasData: !!plan.dataPayload, newTotal: 0, dupTotal: 0, groups: [] },
+      photos: {
+        total: plan.photos.length,
+        newCount: 0, dupCount: 0,
+        newFiles: 0, dupFiles: 0,
+        newNames: [], dupNames: [],
+        missingFileCount: 0, missingFileNames: [],
+        missingPlantCount: 0, missingPlantNames: [],
+        usable: []
+      },
+      targetPlantIds: {}
+    };
+    (local.plants || []).forEach(function (p) {
+      if (p && typeof p.id === 'string' && p.id) scan.targetPlantIds[p.id] = true;
+    });
+    if (plan.dataPayload && Array.isArray(plan.dataPayload.plants)) {
+      plan.dataPayload.plants.forEach(function (p) {
+        if (p && typeof p.id === 'string' && p.id) scan.targetPlantIds[p.id] = true;
+      });
+    }
+
+    if (plan.dataPayload) {
+      var cats = [
+        { field: 'locations', label: '地点', unit: '个' },
+        { field: 'plants', label: '植物', unit: '株' },
+        { field: 'cities', label: '城市', unit: '个' },
+        { field: 'cityWeather', label: '城市天气', unit: '条' },
+        { field: 'dailyEnv', label: '每日环境', unit: '天' },
+        { field: 'logs', label: '养护记录', unit: '条' }
+      ];
+      cats.forEach(function (cat) {
+        var localMap = {};
+        (local[cat.field] || []).forEach(function (raw) {
+          var k = importKeyOf(cat.field, raw);
+          if (k) localMap[k] = true;
+        });
+        var incoming = Array.isArray(plan.dataPayload[cat.field]) ? plan.dataPayload[cat.field] : [];
+        var newNames = [];
+        var dupNames = [];
+        var newCount = 0;
+        var dupCount = 0;
+        incoming.forEach(function (raw) {
+          var key = importKeyOf(cat.field, raw);
+          if (!key) return;
+          var nm = importRecordName(cat.field, raw);
+          if (localMap[key]) {
+            dupCount += 1;
+            if (dupNames.length < 20) dupNames.push(nm || key);
+          } else {
+            newCount += 1;
+            if (newNames.length < 20) newNames.push(nm || key);
+          }
+        });
+        if (incoming.length) {
+          scan.data.groups.push({
+            field: cat.field, label: cat.label, unit: cat.unit,
+            newCount: newCount, dupCount: dupCount,
+            newNames: newNames, dupNames: dupNames
+          });
+          scan.data.newTotal += newCount;
+          scan.data.dupTotal += dupCount;
+        }
+      });
+    }
+
+    var localPhotoIds = {};
+    (local.photos || []).forEach(function (p) { if (p && p.id) localPhotoIds[p.id] = true; });
+    // 只认真实存在的文件：photoBlobs 表里有 blob 数据才算已保存；不能拿 photos 引用上的 blobHash 充数（旧导入可能只有引用没有文件）
+    var localBlobMap = {};
+    (localBlobs || []).forEach(function (b) {
+      if (b && b.hash && (b.blob || b.thumbBlob)) localBlobMap[b.hash] = true;
+    });
+    var incomingBlobMap = {};
+    (plan.photoBlobs || []).forEach(function (b) { if (b && b.hash) incomingBlobMap[b.hash] = true; });
+
+    var usable = [];
+    (plan.photos || []).forEach(function (raw) {
+      if (!raw || typeof raw !== 'object') return;
+      var id = typeof raw.id === 'string' && raw.id ? raw.id : '';
+      if (!id) return;
+      var dup = !!localPhotoIds[id];
+      var blobHash = typeof raw.blobHash === 'string' ? raw.blobHash : '';
+      var hasInline = !blobHash && typeof raw.data === 'string' && raw.data.length > 0;
+      var hasBlob = !!blobHash && (!!incomingBlobMap[blobHash] || !!localBlobMap[blobHash]);
+      var hasFile = hasInline || hasBlob;
+      var nm = importPhotoName(raw);
+
+      if (dup) {
+        scan.photos.dupCount += 1;
+        if (scan.photos.dupNames.length < 20) scan.photos.dupNames.push(nm || id);
+      } else {
+        scan.photos.newCount += 1;
+        if (scan.photos.newNames.length < 20) scan.photos.newNames.push(nm || id);
+      }
+      if (!hasFile) {
+        scan.photos.missingFileCount += 1;
+        if (scan.photos.missingFileNames.length < 20) scan.photos.missingFileNames.push(nm || id);
+        return;
+      }
+      if (!dup) {
+        var pids = Array.isArray(raw.plantIds) && raw.plantIds.length ? raw.plantIds
+          : (raw.plantId ? [raw.plantId] : []);
+        var matched = pids.some(function (pid) { return !!pid && !!scan.targetPlantIds[pid]; });
+        if (!matched) {
+          scan.photos.missingPlantCount += 1;
+          if (scan.photos.missingPlantNames.length < 20) scan.photos.missingPlantNames.push(nm || id);
+        }
+      }
+      usable.push(raw);
+    });
+    scan.photos.usable = usable;
+
+    if (usable.length) {
+      var usedHashes = {};
+      usable.forEach(function (p) { if (p && p.blobHash) usedHashes[p.blobHash] = true; });
+      (plan.photoBlobs || []).forEach(function (b) {
+        if (!b || !b.hash || !usedHashes[b.hash]) return;
+        if (localBlobMap[b.hash]) scan.photos.dupFiles += 1;
+        else scan.photos.newFiles += 1;
+      });
+    }
+    return scan;
+  }
+
+  function renderImportScan(scan) {
+    var newList = $('importNewList');
+    var dupList = $('importDupList');
+    if (!newList || !dupList) return;
+    clear(newList);
+    clear(dupList);
+
+    function addRow(host, label, count, unit, names) {
+      var li = mk('li');
+      li.appendChild(mk('b', null, label + ' ' + count + (unit ? ' ' + unit : '')));
+      if (names && names.length) {
+        var span = mk('span', 'names');
+        span.textContent = names.slice(0, 3).join('、') + (names.length > 3 ? ' 等' : '');
+        li.appendChild(span);
+      }
+      host.appendChild(li);
+    }
+
+    var hasNew = false;
+    scan.data.groups.forEach(function (g) {
+      if (g.newCount > 0) {
+        hasNew = true;
+        addRow(newList, g.label, g.newCount, g.unit, g.newNames);
+      }
+    });
+    if (scan.photos.newCount > 0) {
+      hasNew = true;
+      addRow(newList, '照片', scan.photos.newCount, '张', scan.photos.newNames);
+    }
+    if (!hasNew) newList.appendChild(mk('li', 'import-scan-empty', '没有新增项（所选文件中的记录本机都已存在）'));
+
+    var hasDup = false;
+    scan.data.groups.forEach(function (g) {
+      if (g.dupCount > 0) {
+        hasDup = true;
+        addRow(dupList, g.label, g.dupCount, g.unit, g.dupNames);
+      }
+    });
+    if (scan.photos.dupCount > 0) {
+      hasDup = true;
+      addRow(dupList, '照片', scan.photos.dupCount, '张', scan.photos.dupNames);
+    }
+    if (!hasDup) dupList.appendChild(mk('li', 'import-scan-empty', '没有重复项（所选文件中的记录本机都没有）'));
+
+    var totalNew = scan.data.newTotal + scan.photos.newCount;
+    var totalDup = scan.data.dupTotal + scan.photos.dupCount;
+    $('importNewTag').textContent = '新增 ' + totalNew + ' 项';
+    $('importDupTag').textContent = '已有 ' + totalDup + ' 项';
+
+    var warnings = [];
+    if (scan.photos.missingFileCount > 0) {
+      warnings.push('有 ' + scan.photos.missingFileCount + ' 张照片缺少可用的图片文件（所选文件没带对应数据，本机也没有保存文件），导入时会跳过或无法修复。');
+    }
+    if (scan.photos.missingPlantCount > 0) {
+      warnings.push('有 ' + scan.photos.missingPlantCount + ' 张新照片关联的植物不在本机或所选数据中，导入时可能被跳过；请同时勾选对应的数据包。');
+    }
+    var warnEl = $('importScanWarn');
+    if (warnEl) {
+      if (warnings.length) {
+        warnEl.hidden = false;
+        warnEl.textContent = '提示：' + warnings.join(' ');
+      } else {
+        warnEl.hidden = true;
+        warnEl.textContent = '';
+      }
+    }
+  }
+
+  function applyImportRow(kind, available, fileTime, localTime, note, tagText, tagClass, checked) {
     var pick = kind === 'data' ? $('importDataPick') : $('importPhotoPick');
     var times = kind === 'data' ? $('importDataTimes') : $('importPhotoTimes');
     var tag = kind === 'data' ? $('importDataTag') : $('importPhotoTag');
     if (!pick || !times || !tag) return;
-
     pick.disabled = !available;
     if (!available) {
       pick.checked = false;
-      times.textContent = '本次未选择' + (kind === 'data' ? '数据包' : '图片包');
+      times.textContent = '本次未选择' + (kind === 'data' ? '数据包' : '照片包');
       tag.textContent = '—';
       tag.className = 'sync-tag is-same';
       return;
     }
-
     times.textContent = '文件 ' + (fileTime ? ST.fmtDateTime(fileTime) : '—') +
-      ' / 本地 ' + (localTime ? ST.fmtDateTime(localTime) : '暂无数据') +
+      ' / 本地 ' + (localTime ? ST.fmtDateTime(localTime) : (kind === 'data' ? '暂无数据' : '暂无照片')) +
       (note ? ' · ' + note : '');
-
-    var ft = fileTime ? Date.parse(fileTime) : 0;
-    var lt = localTime ? Date.parse(localTime) : 0;
-    var state2;
-    if (!lt) state2 = 'new';
-    else if (!ft) state2 = 'old';
-    else if (ft > lt + 1000) state2 = 'new';
-    else if (ft < lt - 1000) state2 = 'old';
-    else state2 = 'same';
-
-    // 照片按 id 补缺：即便时间戳不新，只要包里缺的也会默认勾选
-    if (missingCount > 0) {
-      pick.checked = true;
-      tag.textContent = '有 ' + missingCount + ' 张可补';
-      tag.className = 'sync-tag is-new';
-      return;
-    }
-
-    pick.checked = state2 === 'new';
-    tag.textContent = state2 === 'new' ? '文件较新' : (state2 === 'old' ? '本地较新' : '一致');
-    tag.className = 'sync-tag ' + (state2 === 'new' ? 'is-new' : (state2 === 'old' ? 'is-old' : 'is-same'));
+    pick.checked = !!checked;
+    tag.textContent = tagText || '—';
+    tag.className = 'sync-tag ' + (tagClass || 'is-same');
   }
 
   function fillImportPlan() {
     var plan = pendingImport;
     if (!plan) return;
-
     var names = plan.items.map(function (it) {
       var label = it.kind === 'photos' ? '照片' : (it.kind === 'data' ? '数据' : '全量');
       return it.name + '（' + label + '）';
     }).join('、');
-    $('importModeText').textContent = '已读取 ' + plan.items.length + ' 个文件：' + names + '。';
+    $('importModeText').textContent = '已读取并扫描 ' + plan.items.length + ' 个文件：' + names +
+      '。请确认以下新增 / 重复项，再选择「合并导入」或「覆盖导入」。';
 
     Promise.all([
+      DB.dumpAll(),
+      DB.listPhotoBlobs ? DB.listPhotoBlobs().catch(function () { return []; }) : Promise.resolve([]),
       DB.getDataUpdatedAt(),
-      DB.getPhotoUpdatedAt(),
-      DB.listPhotos()
+      DB.getPhotoUpdatedAt()
     ]).then(function (res) {
-      var localData = res[0];
-      var localPhoto = res[1];
-      var localPhotos = res[2] || [];
-      var localIds = {};
-      localPhotos.forEach(function (p) { localIds[p.id] = true; });
-      var missing = plan.photos.filter(function (p) { return !localIds[p.id]; }).length;
+      var local = res[0] || {};
+      var localBlobs = res[1] || [];
+      var localData = res[2] || '';
+      var localPhoto = res[3] || '';
+      var scan = scanImportPlan(plan, local, localBlobs);
+      plan.scan = scan;
+      plan.photosForImport = scan.photos.usable;
+      renderImportScan(scan);
 
-      applyImportRow('data', !!plan.dataPayload, plan.dataTime, localData,
-        plan.dataPayload ? '数据包' : '');
-      applyImportRow('photo', plan.photos.length > 0, plan.photoTime, localPhoto,
-        plan.photos.length ? ('含 ' + plan.photos.length + ' 张，本机 ' + localPhotos.length + ' 张') : '',
-        missing);
+      // 数据行
+      if (plan.dataPayload) {
+        var ft = plan.dataTime ? Date.parse(plan.dataTime) : 0;
+        var lt = localData ? Date.parse(localData) : 0;
+        var dataNewer = !lt || !ft || ft > lt + 1000;
+        var dataNote = '新增 ' + scan.data.newTotal + ' 项、已存在 ' + scan.data.dupTotal + ' 项' +
+          (plan.dataPackCount > 1 ? '（已合并 ' + plan.dataPackCount + ' 个数据文件）' : '');
+        var dataTag = '—';
+        var dataCls = 'is-same';
+        if (scan.data.newTotal > 0) { dataTag = '新增 ' + scan.data.newTotal + ' 项'; dataCls = 'is-new'; }
+        else if (scan.data.dupTotal > 0) { dataTag = '已有 ' + scan.data.dupTotal + ' 项'; dataCls = 'is-old'; }
+        applyImportRow('data', true, plan.dataTime, localData, dataNote, dataTag, dataCls,
+          scan.data.newTotal > 0 || dataNewer);
+      } else {
+        applyImportRow('data', false);
+      }
+
+      // 照片行
+      if (plan.photos.length) {
+        var ftp = plan.photoTime ? Date.parse(plan.photoTime) : 0;
+        var ltp = localPhoto ? Date.parse(localPhoto) : 0;
+        var photoNewer = !ltp || !ftp || ftp > ltp + 1000;
+        var photoNote = '含 ' + plan.photos.length + ' 张（新增 ' + scan.photos.newCount +
+          '、已有 ' + scan.photos.dupCount + '）';
+        if (scan.photos.newFiles || scan.photos.dupFiles) {
+          photoNote += '，图片文件新增 ' + scan.photos.newFiles + ' 个、已有 ' + scan.photos.dupFiles + ' 个';
+        }
+        var pTag = '—';
+        var pCls = 'is-same';
+        if (scan.photos.newCount > 0) { pTag = '新增 ' + scan.photos.newCount + ' 张'; pCls = 'is-new'; }
+        else if (scan.photos.newFiles > 0) { pTag = '补文件 ' + scan.photos.newFiles + ' 个'; pCls = 'is-new'; }
+        else if (scan.photos.dupCount > 0) { pTag = '已有 ' + scan.photos.dupCount + ' 张'; pCls = 'is-old'; }
+        applyImportRow('photo', true, plan.photoTime, localPhoto, photoNote, pTag, pCls,
+          scan.photos.newCount > 0 || scan.photos.newFiles > 0 || photoNewer);
+      } else {
+        applyImportRow('photo', false);
+      }
+
       openModal('modalImportMode');
-    }).catch(function () {
-      openModal('modalImportMode');
+    }).catch(function (err) {
+      console.error('[PJ] 导入扫描失败', err);
+      $('importHint').textContent = '导入扫描失败：' + (err && err.message ? err.message : err);
     });
   }
 
@@ -5225,10 +5749,21 @@
     }
     closeModal('modalImportMode');
 
+    var photos = withPhotos ? (plan.photosForImport || plan.photos || []) : [];
+    var usedHashes = {};
+    photos.forEach(function (p) { if (p && p.blobHash) usedHashes[p.blobHash] = true; });
+    var photoBlobs = withPhotos
+      ? (plan.photoBlobs || []).filter(function (b) { return b && b.hash && usedHashes[b.hash]; })
+      : [];
+    var missingFileSkipped = (withPhotos && plan.scan && plan.scan.photos)
+      ? (plan.scan.photos.missingFileCount || 0)
+      : 0;
+
     var payload;
     if (withData && plan.dataPayload) {
       payload = Object.assign({}, plan.dataPayload);
-      payload.photos = withPhotos ? plan.photos : [];
+      payload.photos = withPhotos ? photos : [];
+      payload.photoBlobs = photoBlobs;
       if (withPhotos && plan.photoTime) payload.photoUpdatedAt = plan.photoTime;
     } else {
       payload = {
@@ -5239,9 +5774,12 @@
         photoUpdatedAt: plan.photoTime || '',
         plants: [],
         locations: [],
+        cities: [],
+        cityWeather: [],
         dailyEnv: [],
         logs: [],
-        photos: plan.photos
+        photos: photos,
+        photoBlobs: photoBlobs
       };
     }
 
@@ -5256,12 +5794,16 @@
         if (summary.withPhotos) {
           parts.push('照片：新增 ' + (summary.photosAdded || 0) + ' 张' +
             (summary.photosSkipped ? '，已存在 ' + summary.photosSkipped + ' 张' : ''));
+          if (summary.photoFiles !== undefined) {
+            parts.push('图片文件：写入 ' + summary.photoFiles + ' 个');
+          }
         }
         var skipped = summary.skippedPlants + summary.skippedLocations + summary.skippedEnv +
           summary.skippedLogs + summary.skippedPhotos;
         if (skipped) parts.push('跳过异常条目 ' + skipped);
+        if (missingFileSkipped) parts.push('另有 ' + missingFileSkipped + ' 张缺图片文件的照片已跳过');
         if (summary.photoUnsupported) parts.push('当前模式不支持照片，已跳过');
-        var resultText = '导入完成：' + parts.join('；');
+        var resultText = '导入完成（' + (mode === 'overwrite' ? '覆盖' : '合并') + '）：' + parts.join('；');
         toast('导入完成', 'ok');
         pendingImport = null;
         PH.revokePrefix('thumb:');
@@ -5291,9 +5833,9 @@
         var heads = '备份的数据时间（' + ST.fmtDateTime(plan.dataTime) + '）早于本机当前数据（' +
           ST.fmtDateTime(localTime) + '）。';
         if (mode === 'overwrite') {
-          confirmDialog('备份比本机数据旧', heads + '覆盖会先清空本机数据，再写入这份更旧的备份，本机较新的改动会丢失。建议先导出当前数据。', proceed, '仍然覆盖导入');
+          confirmDialog('备份比本机数据旧', heads + '覆盖会先清空本机文字数据（植物 / 地点 / 城市天气 / 环境 / 记录），再写入这份更旧的数据，本机较新的改动会丢失（本机照片不会被清空）。建议先导出当前数据。', proceed, '仍然覆盖导入');
         } else {
-          confirmDialog('备份比本机数据旧', heads + '合并会用备份中同 id 的内容更新本机（植物资料、地点环境、养护记录等），可能覆盖较新的修改。建议先导出当前数据。', proceed, '仍然合并导入');
+          confirmDialog('备份比本机数据旧', heads + '合并会用备份中同 id 的重复项更新本机（植物资料、地点环境、养护记录等），可能覆盖较新的修改；本机新增的记录会保留。建议先导出当前数据。', proceed, '仍然合并导入');
         }
       }).catch(function () {
         proceed();
@@ -5353,6 +5895,22 @@
   /* ---------- 养护周期规则：表单读写 ---------- */
 
   var MAX_BANDS = 6;
+
+  // 温度分档按温度从低到高排序：只填上限时视为最低温（冷档在前），只填下限时按其下限，未填温度排最后
+  function sortBandsByTemp(bands) {
+    function rank(b) {
+      var min = b && b.tempMin !== null && b.tempMin !== undefined ? Number(b.tempMin) : null;
+      var max = b && b.tempMax !== null && b.tempMax !== undefined ? Number(b.tempMax) : null;
+      if (min === null && max === null) return [Infinity, Infinity];
+      return [min === null ? -Infinity : min, max === null ? Infinity : max];
+    }
+    return (bands || []).slice().sort(function (a, b) {
+      var ra = rank(a);
+      var rb = rank(b);
+      if (ra[0] !== rb[0]) return ra[0] - rb[0];
+      return ra[1] - rb[1];
+    });
+  }
 
   function ruleNum(el) {
     if (!el) return null;
@@ -5452,10 +6010,11 @@
     var wBands = water && Array.isArray(water.bands) ? water.bands : [];
     var fBands = fert && Array.isArray(fert.bands) ? fert.bands : [];
     var count = Math.min(Math.max(wBands.length, fBands.length), MAX_BANDS);
+    var rows = [];
     for (var i = 0; i < count; i += 1) {
       var w = wBands[i] || {};
       var f = fBands[i] || {};
-      addBandRow({
+      rows.push({
         tempMin: w.tempMin !== undefined && w.tempMin !== null ? w.tempMin : f.tempMin,
         tempMax: w.tempMax !== undefined && w.tempMax !== null ? w.tempMax : f.tempMax,
         waterMin: w.minDays,
@@ -5464,6 +6023,7 @@
         fertMax: f.maxDays
       });
     }
+    sortBandsByTemp(rows).forEach(function (row) { addBandRow(row); });
   }
 
   // 读取并校验温度分档，返回 { bands: [...], error: '' }
@@ -5505,7 +6065,7 @@
         fertMax: fertMax
       });
     }
-    return { bands: bands, error: error };
+    return { bands: sortBandsByTemp(bands), error: error };
   }
 
   function buildRule(baseMin, baseMax, bands, keyMin, keyMax) {
@@ -5525,6 +6085,53 @@
     return out;
   }
 
+  function roundTempInput(v) {
+    return Math.round(Number(v) * 10) / 10;
+  }
+
+  function tempFormValues() {
+    var cMin = ruleNum($('plantTempMin'));
+    var cMax = ruleNum($('plantTempMax'));
+    if (cMin === null && cMax === null) { cMin = 5; cMax = 25; }
+    var aLow = ruleNum($('plantTempAlarmLow'));
+    var aHigh = ruleNum($('plantTempAlarmHigh'));
+    var effLow = aLow === null && cMin !== null ? roundTempInput(cMin - 5) : aLow;
+    var effHigh = aHigh === null && cMax !== null ? roundTempInput(cMax + 5) : aHigh;
+    return { cMin: cMin, cMax: cMax, aLow: aLow, aHigh: aHigh, effLow: effLow, effHigh: effHigh };
+  }
+
+  function updatePlantTempHint() {
+    var hint = $('plantTempHint');
+    if (!hint) return;
+    var v = tempFormValues();
+    var ok = v.cMin !== null && v.cMax !== null && v.cMin < v.cMax &&
+      v.effLow !== null && v.effHigh !== null && v.effLow < v.cMin && v.effHigh > v.cMax;
+    if (!ok) {
+      hint.textContent = '默认温度区间从低到高为 0 / 5 / 25 / 30℃（红 / 绿 / 绿 / 红）；只改绿灯舒适区间时，两侧红灯界限自动按上下各 5℃ 跟随，手动改过红灯界限后以手动值为准。';
+      return;
+    }
+    hint.textContent = '当前判定：<' + fmtTemp(v.effLow) + '℃ 红灯冻伤 · ' +
+      fmtTemp(v.effLow) + '–' + fmtTemp(v.cMin) + '℃ 黄灯低温 · ' +
+      fmtTemp(v.cMin) + '–' + fmtTemp(v.cMax) + '℃ 绿灯正常 · ' +
+      fmtTemp(v.cMax) + '–' + fmtTemp(v.effHigh) + '℃ 黄灯偏热 · ≥' +
+      fmtTemp(v.effHigh) + '℃ 红灯高温（只改舒适区间时红灯界限自动按上下各 5℃ 跟随）';
+  }
+
+  function syncPlantTempInputs() {
+    var cMinEl = $('plantTempMin');
+    var cMaxEl = $('plantTempMax');
+    var aLowEl = $('plantTempAlarmLow');
+    var aHighEl = $('plantTempAlarmHigh');
+    if (!cMinEl || !cMaxEl || !aLowEl || !aHighEl) return;
+    var cMin = ruleNum(cMinEl);
+    var cMax = ruleNum(cMaxEl);
+    if (cMin === null) cMin = 5;
+    if (cMax === null) cMax = 25;
+    if (aLowEl.getAttribute('data-auto') === '1') aLowEl.value = String(roundTempInput(cMin - 5));
+    if (aHighEl.getAttribute('data-auto') === '1') aHighEl.value = String(roundTempInput(cMax + 5));
+    updatePlantTempHint();
+  }
+
   function openPlantModal(plant) {
     editingPlantId = plant ? plant.id : null;
     $('plantModalTitle').textContent = plant ? '编辑植物' : '添加植物';
@@ -5540,6 +6147,22 @@
     $('plantVentilationNeed').value = plant ? (plant.ventilationNeed || '') : '';
     $('plantVentilationNote').value = plant ? (plant.ventilationNote || '') : '';
     $('plantNote').value = plant ? (plant.note || '') : '';
+
+    // 温度舒适区间（绿灯）与红灯界限：缺省 5–25℃ / 0–30℃；
+    // 红灯界限等于两侧各 5℃ 自动值时标记 data-auto=1，只改舒适区间时自动跟随
+    var tc = ST.tempComfortOf(plant || {});
+    $('plantTempMin').value = String(tc.min);
+    $('plantTempMax').value = String(tc.max);
+    $('plantTempAlarmLow').value = String(tc.alarmLow);
+    $('plantTempAlarmHigh').value = String(tc.alarmHigh);
+    var rawLow = plant ? ruleNum({ value: plant.tempAlarmLow }) : null;
+    var rawHigh = plant ? ruleNum({ value: plant.tempAlarmHigh }) : null;
+    $('plantTempAlarmLow').setAttribute('data-auto',
+      (!plant || rawLow === null || Math.abs(rawLow - roundTempInput(tc.min - 5)) < 1e-9) ? '1' : '0');
+    $('plantTempAlarmHigh').setAttribute('data-auto',
+      (!plant || rawHigh === null || Math.abs(rawHigh - roundTempInput(tc.max + 5)) < 1e-9) ? '1' : '0');
+    updatePlantTempHint();
+
     fillPlantRules(plant);
     state.pendingCover = null;
 
@@ -5597,6 +6220,43 @@
       toast('颗粒土占比需在 0–100 之间', 'warn');
       return;
     }
+
+    // 温度舒适区间与红灯界限
+    var tcMin = ruleNum($('plantTempMin'));
+    var tcMax = ruleNum($('plantTempMax'));
+    if (tcMin === null && tcMax === null) { tcMin = 5; tcMax = 25; }
+    else if (tcMin === null || tcMax === null) {
+      toast('请同时填写温度舒适区间的下限和上限', 'warn');
+      return;
+    }
+    if (tcMin < -20 || tcMin > 60 || tcMax < -20 || tcMax > 60) {
+      toast('温度舒适区间应在 -20–60℃ 之间', 'warn');
+      return;
+    }
+    if (tcMin >= tcMax) {
+      toast('温度舒适区间下限应小于上限', 'warn');
+      $('plantTempMax').focus();
+      return;
+    }
+    var tcAlarmLow = ruleNum($('plantTempAlarmLow'));
+    var tcAlarmHigh = ruleNum($('plantTempAlarmHigh'));
+    if (tcAlarmLow === null) tcAlarmLow = roundTempInput(tcMin - 5);
+    if (tcAlarmHigh === null) tcAlarmHigh = roundTempInput(tcMax + 5);
+    if (tcAlarmLow < -30 || tcAlarmLow > 60 || tcAlarmHigh < -30 || tcAlarmHigh > 60) {
+      toast('红灯警报界限应在 -30–60℃ 之间', 'warn');
+      return;
+    }
+    if (tcAlarmLow >= tcMin) {
+      toast('低温红灯界限应低于舒适区间下限', 'warn');
+      $('plantTempAlarmLow').focus();
+      return;
+    }
+    if (tcAlarmHigh <= tcMax) {
+      toast('高温红灯界限应高于舒适区间上限', 'warn');
+      $('plantTempAlarmHigh').focus();
+      return;
+    }
+
     var rangeErr = ruleRangeError(waterMin, waterMax, '浇水周期', 365) ||
       ruleRangeError(fertMin, fertMax, '施肥周期', 365);
     if (rangeErr) { toast(rangeErr, 'warn'); return; }
@@ -5644,6 +6304,10 @@
       soilGrain: soilGrain,
       ventilationNeed: $('plantVentilationNeed').value,
       ventilationNote: $('plantVentilationNote').value.trim().slice(0, 100),
+      tempComfortMin: tcMin,
+      tempComfortMax: tcMax,
+      tempAlarmLow: tcAlarmLow,
+      tempAlarmHigh: tcAlarmHigh,
       coverPhotoId: base ? (base.coverPhotoId || '') : '',
       note: $('plantNote').value.trim().slice(0, 200),
       archived: base ? !!base.archived : false,
@@ -6700,6 +7364,13 @@
     $('btnSampleEmpty').addEventListener('click', doLoadSample);
     $('btnAddLog').addEventListener('click', function () { openLogModal(null, null); });
     $('btnGoAnalysis').addEventListener('click', function () { setView('analysis'); });
+    var goTempBtn = $('btnOverviewGoTemp');
+    if (goTempBtn) {
+      goTempBtn.addEventListener('click', function () {
+        resetPlantFilters();
+        setView('plants');
+      });
+    }
     $('btnGoLocations').addEventListener('click', function () { setView('locations'); });
     $('btnOverviewGoPlants').addEventListener('click', function () {
       resetPlantFilters();
@@ -7001,6 +7672,18 @@
 
     // 植物表单
     $('formPlant').addEventListener('submit', savePlantForm);
+    ['plantTempMin', 'plantTempMax'].forEach(function (id) {
+      var el = $(id);
+      if (el) el.addEventListener('input', syncPlantTempInputs);
+    });
+    ['plantTempAlarmLow', 'plantTempAlarmHigh'].forEach(function (id) {
+      var el = $(id);
+      if (!el) return;
+      el.addEventListener('input', function () {
+        el.setAttribute('data-auto', el.value.trim() === '' ? '1' : '0');
+        updatePlantTempHint();
+      });
+    });
 
     // 拆分植物
     $('formSplit').addEventListener('submit', submitSplitForm);

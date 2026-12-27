@@ -291,6 +291,153 @@
     return 'ok';
   }
 
+  /* ---------------- 温度舒适区间与近 7 天风险 ---------------- */
+
+  var TEMP_COMFORT_DEFAULT = { min: 5, max: 25, alarmLow: 0, alarmHigh: 30 };
+  var TEMP_COMFORT_RECENT_DAYS = 7;
+
+  function validTemp(v) {
+    var n = numOrNull(v);
+    return n === null ? null : n;
+  }
+
+  function tempComfortOf(plant) {
+    var min = plant ? validTemp(plant.tempComfortMin) : null;
+    var max = plant ? validTemp(plant.tempComfortMax) : null;
+    if (min === null) min = TEMP_COMFORT_DEFAULT.min;
+    if (max === null) max = TEMP_COMFORT_DEFAULT.max;
+    if (min < -20 || min > 60) min = TEMP_COMFORT_DEFAULT.min;
+    if (max < -20 || max > 60) max = TEMP_COMFORT_DEFAULT.max;
+    if (min > max) {
+      var t = min;
+      min = max;
+      max = t;
+    }
+    if (min === max) {
+      min = TEMP_COMFORT_DEFAULT.min;
+      max = TEMP_COMFORT_DEFAULT.max;
+    }
+    var low = plant ? validTemp(plant.tempAlarmLow) : null;
+    var high = plant ? validTemp(plant.tempAlarmHigh) : null;
+    if (low === null || low < -30 || low > 60 || low >= min) low = round1(min - 5);
+    if (high === null || high < -30 || high > 60 || high <= max) high = round1(max + 5);
+    return { min: min, max: max, alarmLow: low, alarmHigh: high };
+  }
+
+  function tempLevelOf(t, comfort) {
+    var c = comfort || TEMP_COMFORT_DEFAULT;
+    var v = validTemp(t);
+    if (v === null) {
+      return { level: 'unknown', kind: 'unknown', label: '暂无温度数据', short: '暂无' };
+    }
+    if (v < c.alarmLow) {
+      return { level: 'danger', kind: 'cold-danger', label: '冻伤冻死风险', short: '冻伤' };
+    }
+    if (v < c.min) {
+      return { level: 'warn', kind: 'cold-warn', label: '不生长（低温）', short: '低温' };
+    }
+    if (v <= c.max) {
+      return { level: 'ok', kind: 'ok', label: '正常生长', short: '适宜' };
+    }
+    if (v < c.alarmHigh) {
+      return { level: 'warn', kind: 'hot-warn', label: '偏热', short: '偏热' };
+    }
+    return { level: 'danger', kind: 'hot-danger', label: '不生长（高温）', short: '高温' };
+  }
+
+  /**
+   * 近 7 天（含今天）温度状态：
+   * - 优先地点 dailyEnv 的每日高低温，没有时回退该植物的测温记录（type=temp）
+   * - 取窗口内全部温度的最小值（coldMin）和最大值（heatMax），分别判定后取最严重等级
+   * - current 仅用于展示：最新有记录一天的环境均温，缺失来源时为最近一次测温值
+   */
+  function tempComfortStatus(plant, envs, logs, now) {
+    var comfort = tempComfortOf(plant);
+    var n = now ? toDate(now) : new Date();
+    var todayKey = dayKey(n);
+    var fromKey = dayKey(new Date(n.getFullYear(), n.getMonth(), n.getDate() - (TEMP_COMFORT_RECENT_DAYS - 1)));
+    var values = [];
+    var latest = null;
+    var source = '';
+    var latestAt = 0;
+
+    if (plant && plant.locationId) {
+      (envs || []).forEach(function (e) {
+        if (!e || e.locationId !== plant.locationId || !e.day) return;
+        if (e.day < fromKey || e.day > todayKey) return;
+        var high = validTemp(e.tempHigh);
+        var low = validTemp(e.tempLow);
+        if (high === null && low === null) return;
+        if (low !== null) values.push({ temp: low, day: e.day });
+        if (high !== null && (low === null || high !== low)) values.push({ temp: high, day: e.day });
+        var mean = (high !== null && low !== null) ? round1((high + low) / 2) : (high !== null ? high : low);
+        if (!latest || e.day >= latest.day) latest = { temp: mean, day: e.day };
+      });
+      if (values.length) source = 'env';
+    }
+
+    if (!values.length) {
+      (logs || []).forEach(function (l) {
+        if (!l || l.type !== 'temp' || !plant || l.plantId !== plant.id) return;
+        var v = validTemp(l.value);
+        if (v === null) return;
+        var k = dayKey(l.at);
+        if (k < fromKey || k > todayKey) return;
+        values.push({ temp: v, day: k });
+        var at = toDate(l.at).getTime();
+        if (!latest || at >= latestAt) {
+          latest = { temp: v, day: k };
+          latestAt = at;
+        }
+      });
+      if (values.length) source = 'log';
+    }
+
+    if (!values.length) {
+      var unknown = tempLevelOf(null, comfort);
+      return {
+        comfort: comfort,
+        level: unknown.level, kind: unknown.kind, label: unknown.label, short: unknown.short,
+        current: null, currentDay: '',
+        coldMin: null, coldMinDay: '', heatMax: null, heatMaxDay: '',
+        days: 0, source: source,
+        coldStatus: unknown, hotStatus: unknown
+      };
+    }
+
+    var cold = null;
+    var heat = null;
+    var daySet = {};
+    values.forEach(function (v) {
+      daySet[v.day] = true;
+      if (!cold || v.temp < cold.temp) cold = v;
+      if (!heat || v.temp > heat.temp) heat = v;
+    });
+    var coldStatus = tempLevelOf(cold.temp, comfort);
+    var hotStatus = tempLevelOf(heat.temp, comfort);
+    var rank = { unknown: -1, ok: 0, warn: 1, danger: 2 };
+    var primary = coldStatus;
+    if (rank[hotStatus.level] > rank[coldStatus.level]) primary = hotStatus;
+
+    return {
+      comfort: comfort,
+      level: primary.level,
+      kind: primary.kind,
+      label: primary.label,
+      short: primary.short,
+      current: latest ? latest.temp : null,
+      currentDay: latest ? latest.day : '',
+      coldMin: cold.temp,
+      coldMinDay: cold.day,
+      heatMax: heat.temp,
+      heatMaxDay: heat.day,
+      days: Object.keys(daySet).length,
+      source: source,
+      coldStatus: coldStatus,
+      hotStatus: hotStatus
+    };
+  }
+
   /* ---------------- 单株统计 ---------------- */
 
   function plantStats(plant, logs, now, envMap) {
@@ -1003,6 +1150,10 @@
     lastOf: lastOf,
     latestEnvMap: latestEnvMap,
     plantTemp: plantTemp,
+    TEMP_COMFORT_DEFAULT: TEMP_COMFORT_DEFAULT,
+    tempComfortOf: tempComfortOf,
+    tempLevelOf: tempLevelOf,
+    tempComfortStatus: tempComfortStatus,
     resolveCycle: resolveCycle,
     plantStats: plantStats,
     intervalSeries: intervalSeries,
