@@ -1670,11 +1670,11 @@
     if (levelSel) row.appendChild(levelSel);
     row.appendChild(del);
     host.appendChild(row);
-    sortSegmentRows(containerId);
     return row;
   }
 
   // 光照 / 补光时段按开始时间从早到晚排序（没填开始时间的排在最后，保持原有相对顺序）
+  // 只在保存时调用，输入过程中不重排，避免列表跳动
   function sortSegmentRows(containerId) {
     var host = $(containerId);
     if (!host) return;
@@ -2137,6 +2137,7 @@
       } else {
         var days = envRangeDays(365);
         if (!days) return;
+        sortSegmentRows(tab === 'sun' ? 'envSunRows' : 'envGrowRows');
         var fields = tab === 'sun'
           ? { sunSegments: collectSegments('envSunRows'), sunLevel: getActiveLevel() }
           : { growSegments: collectSegments('envGrowRows') };
@@ -2165,10 +2166,12 @@
         item.tempLow = low.value;
       }
       if (tab === 'sun' || dirty.sun) {
+        sortSegmentRows('envSunRows');
         item.sunSegments = collectSegments('envSunRows');
         item.sunLevel = getActiveLevel();
       }
       if (tab === 'grow' || dirty.grow) {
+        sortSegmentRows('envGrowRows');
         item.growSegments = collectSegments('envGrowRows');
       }
       items.push(item);
@@ -7448,14 +7451,10 @@
     });
     $('envSunRows').addEventListener('input', function () { markEnvDirty('sun'); });
     $('envSunRows').addEventListener('click', function () { markEnvDirty('sun'); });
-    $('envSunRows').addEventListener('change', function (e) {
-      if (e.target && e.target.type === 'time') sortSegmentRows('envSunRows');
-    });
+    $('envSunRows').addEventListener('change', function () { markEnvDirty('sun'); });
     $('envGrowRows').addEventListener('input', function () { markEnvDirty('grow'); });
     $('envGrowRows').addEventListener('click', function () { markEnvDirty('grow'); });
-    $('envGrowRows').addEventListener('change', function (e) {
-      if (e.target && e.target.type === 'time') sortSegmentRows('envGrowRows');
-    });
+    $('envGrowRows').addEventListener('change', function () { markEnvDirty('grow'); });
     $('envLevelPicker').addEventListener('click', function () { markEnvDirty('sun'); });
     $('envDateFrom').addEventListener('change', function () {
       if (envModalState.tab === 'temp') buildEnvDayRows();
