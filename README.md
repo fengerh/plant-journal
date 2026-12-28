@@ -195,9 +195,9 @@
 项目根目录带了 Windows 一键部署工具：
 
 - **`一键部署.bat`**：双击运行（会调用 `python deploy.py`）。
-- **`deploy.py`**：部署脚本，流程为：① 检查必需文件（`vendor/echarts.min.js`、`sample/sample.js`、`.nojekyll` 等）；② 自动把 `index.html` / `charts.js` 的资源版本号与 `<title>` 版本更新为当前时间（避免手机/电脑旧缓存）；③ 只把要部署的文件加入 Git（`养植物记录_*.json`、`deploy.py`、`一键部署.bat` 等会被 `.gitignore` 忽略，不会上传）；④ 自动 `git commit` 并 `git push` 到 `https://github.com/fengerh/plant-journal.git` 的 `main` 分支（首次推送会弹出 GitHub 登录/授权）。
+- **`deploy.py`**：部署脚本，流程为：① 检查必需文件（`vendor/echarts.min.js`、`sample/sample.js`、`.nojekyll` 等）并自动查找 `git.exe`（PATH、常见 Git 安装路径、WorkBuddy 自带 PortableGit、`PJ_GIT` 环境变量）；② 检查当前版本号——**默认保留文件里已有的版本号，不会在推送时改写 `index.html` / `charts.js`**（版本号跟随文件修改保存，修改 JS/CSS 时同步更新即可）；③ 只把要部署的文件加入 Git（`养植物记录_*.json`、`deploy.py`、`一键部署.bat` 等会被 `.gitignore` 忽略，不会上传）；④ 自动 `git commit` 并 `git push` 到 `https://github.com/fengerh/plant-journal.git` 的 `main` 分支（首次推送会弹出 GitHub 登录/授权）。
 - 首次运行会在项目目录内自动初始化本地 Git 仓库；如果远程仓库已有历史（之前通过网页上传过），会先对齐远程历史再提交，保留原有提交。
-- 可选参数：`python deploy.py --dry-run`（只检查不改动）、`--no-push`（只本地提交）、`--no-bump`（不更新版本号）、`--remote URL` / `--branch NAME`（仓库地址或分支不同时指定）。
+- 可选参数：`python deploy.py --dry-run`（只检查不改动）、`--no-push`（只本地提交）、`--bump`（显式要求按推送时间刷新版本号，默认不改）、`--remote URL` / `--branch NAME`（仓库地址或分支不同时指定）。
 - 部署完成后会打印线上地址和带时间戳的强制刷新链接（`https://fengerh.github.io/plant-journal/?r=...`），GitHub Pages 一般 30~90 秒生效。
 - 需要本机已安装 Python 3 与 Git；首次推送需登录有该仓库写权限的 GitHub 账号。
 
