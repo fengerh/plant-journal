@@ -1531,6 +1531,9 @@ h1, h2, h3, h4 { margin: 0; font-weight: 700; letter-spacing: -0.01em; }
 }
 
 .tl-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tl-thumb.is-missing { background: #f3ece5; border: 1px dashed #d4b9a9; cursor: pointer; }
+.thumb-missing { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
+  text-align: center; padding: 8px; font-size: 11px; line-height: 1.4; color: #a66248; }
 .tl-info { min-width: 0; align-self: center; }
 .tl-info strong { display: block; font-size: 13.5px; }
 .tl-info span { font-size: 12px; color: var(--text-3); }
@@ -1940,6 +1943,57 @@ h1, h2, h3, h4 { margin: 0; font-weight: 700; letter-spacing: -0.01em; }
   transition: box-shadow 0.18s ease;
 }
 .loc-env-tools input[type="date"]:focus { box-shadow: inset 0 0 0 1.5px var(--primary-2), 0 0 0 4px var(--primary-soft); }
+
+/* ================= 日期控件增强（桌面端点击默认选中「日」） ================= */
+.date-field-wrap { position: relative; display: flex; align-items: center; width: 100%; min-width: 0; }
+.date-field-wrap > input.date-native {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+.date-field-wrap .date-proxy-input { width: 100%; padding-right: 38px !important; cursor: text; }
+.date-field-wrap .date-proxy-input.is-invalid { box-shadow: inset 0 0 0 1.5px var(--red) !important; }
+.date-picker-btn {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.date-picker-btn:hover { color: var(--primary); background: var(--primary-soft); }
+.date-picker-btn svg { width: 17px; height: 17px; display: block; pointer-events: none; }
+#formPlant .field > .date-field-wrap { flex: 1; min-width: 0; }
+.loc-env-tools .date-field-wrap { width: 145px; }
+.loc-env-tools .date-field-wrap .date-proxy-input {
+  width: 100%;
+  padding: 9px 34px 9px 10px !important;
+  border: 0;
+  border-radius: 11px;
+  background: var(--bg-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+  outline: 0;
+  font-size: 13px;
+  color: var(--text-2);
+  transition: box-shadow 0.18s ease;
+}
+.loc-env-tools .date-field-wrap .date-proxy-input:focus {
+  box-shadow: inset 0 0 0 1.5px var(--primary-2), 0 0 0 4px var(--primary-soft);
+}
 #modalLocationEnv .modal-card { max-height: 92vh; overflow-y: auto; }
 #modalLocationEnv .chart { margin-bottom: 12px; }
 #modalEnv { z-index: 70; }

@@ -149,6 +149,12 @@
           if (!copy.w) copy.w = file.w;
           if (!copy.h) copy.h = file.h;
           if (!copy.mime) copy.mime = file.mime;
+        } else if (!copy.blob && !copy.thumbBlob) {
+          // 引用还在、文件本体缺失：标记出来，避免渲染层静默显示裂图
+          copy.blobMissing = true;
+          console.warn('[PJ] 照片文件缺失:', {
+            id: copy.id, note: copy.note || '', takenAt: copy.takenAt || '', blobHash: copy.blobHash || ''
+          });
         }
         return copy;
       });
@@ -1059,6 +1065,17 @@
       });
     },
     listPhotoBlobs: readPhotoBlobs,
+    /* 诊断：列出「引用存在但文件本体缺失」的照片，供控制台与界面提示使用 */
+    auditPhotos: function () {
+      return API.listPhotos().then(function (list) {
+        var broken = (list || []).filter(function (p) { return p && p.blobMissing; })
+          .map(function (p) {
+            return { id: p.id, note: p.note || '', takenAt: p.takenAt || '', blobHash: p.blobHash || '' };
+          });
+        console.log('[PJ] 照片完整性检查:', { total: (list || []).length, broken: broken.length, brokenList: broken });
+        return { total: (list || []).length, broken: broken };
+      });
+    },
     /* 写文件：同哈希已存在则直接复用，不重复占空间 */
     savePhotoBlob: function (file) {
       if (!file || !file.hash) return Promise.resolve('');

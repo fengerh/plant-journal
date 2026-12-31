@@ -58,7 +58,7 @@
     });
   }
 
-  var ecSources = ['vendor/echarts.min.js?v=20261228.2121', 'vendor/echarts.min.js'];
+  var ecSources = ['vendor/echarts.min.js?v=20261229.2240', 'vendor/echarts.min.js'];
   var ecAttempt = 0;
 
   function flushEchartsQueue() {

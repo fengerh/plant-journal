@@ -21,6 +21,7 @@
   var sortPrefs = { plant: 'name', location: 'name' };
   var sortPrefsLoaded = false;
   var defaultLocationApplied = false;
+  var photoAuditDone = false;
 
   var nowDate = new Date();
 
@@ -419,6 +420,18 @@
           state.envLocation = defLoc.id;
         }
         defaultLocationApplied = true;
+      }
+      if (!photoAuditDone) {
+        photoAuditDone = true;
+        var brokenPhotos = state.photos.filter(function (p) { return p && p.blobMissing; });
+        if (brokenPhotos.length) {
+          console.warn('[PJ] 检测到照片文件缺失:', brokenPhotos.map(function (p) {
+            return { id: p.id, note: p.note, takenAt: p.takenAt, blobHash: p.blobHash };
+          }));
+          setTimeout(function () {
+            toast('检测到 ' + brokenPhotos.length + ' 张照片文件缺失，点击缺失占位图可补回原图', 'warn');
+          }, 600);
+        }
       }
       state.envLatestByLoc = ST.latestEnvMap(visibleDailyEnv());
       state.version = DB.getVersion();
@@ -1007,10 +1020,13 @@
   /* ================= 卡片排序 ================= */
 
   function applySortPrefs(prefs) {
+    var next = { plant: 'name', location: 'name' };
     if (prefs && typeof prefs === 'object') {
-      if (PLANT_SORT_MODES.indexOf(prefs.plant) >= 0) sortPrefs.plant = prefs.plant;
-      if (LOC_SORT_MODES.indexOf(prefs.location) >= 0) sortPrefs.location = prefs.location;
+      if (PLANT_SORT_MODES.indexOf(prefs.plant) >= 0) next.plant = prefs.plant;
+      if (LOC_SORT_MODES.indexOf(prefs.location) >= 0) next.location = prefs.location;
     }
+    sortPrefs.plant = next.plant;
+    sortPrefs.location = next.location;
     state.filters.plantSort = sortPrefs.plant;
     state.filters.locSort = sortPrefs.location;
     markSortDefaults();
@@ -1028,22 +1044,46 @@
     });
   }
 
+  // 排序枚举值转成界面可读名称（去掉「（默认）」后缀），供导出提示/同步状态使用
+  function sortModeText(kind, value) {
+    var sel = $(kind === 'plant' ? 'plantSort' : 'locationSort');
+    var text = value || '';
+    if (sel) {
+      Array.prototype.some.call(sel.options, function (opt) {
+        if (opt.value === value) {
+          text = opt.textContent.replace('（默认）', '');
+          return true;
+        }
+        return false;
+      });
+    }
+    return text;
+  }
+
   function saveSortDefault(kind) {
     var sel = $(kind === 'plant' ? 'plantSort' : 'locationSort');
     if (!sel) return;
     var value = sel.value;
-    if (kind === 'plant') sortPrefs.plant = value;
-    else sortPrefs.location = value;
+    var modes = kind === 'plant' ? PLANT_SORT_MODES : LOC_SORT_MODES;
+    if (modes.indexOf(value) < 0) return;
+    var next = {
+      plant: kind === 'plant' ? value : sortPrefs.plant,
+      location: kind === 'location' ? value : sortPrefs.location
+    };
+    var stamp = new Date().toISOString();
 
-    DB.setMeta(SORT_META_KEY, { plant: sortPrefs.plant, location: sortPrefs.location }).then(function () {
-      markSortDefaults();
-      var opt = sel.options[sel.selectedIndex];
-      var label = opt ? opt.textContent.replace('（默认）', '') : value;
-      toast('已设为默认排序：' + label, 'ok');
-    }).catch(function (err) {
-      console.error('[PJ] 保存默认排序失败', err);
-      toast('保存默认排序失败', 'error');
-    });
+    // 默认排序属于随数据漫游的设置：记录变更时间并推进 dataUpdatedAt，使「导出数据」恢复可点
+    DB.setMeta(SORT_META_KEY, next)
+      .then(function () { return DB.setMeta('sortDefaultsUpdatedAt', stamp); })
+      .then(function () { return DB.setDataUpdatedAt(stamp); })
+      .then(function () {
+        applySortPrefs(next);
+        toast('已设为默认排序：' + sortModeText(kind, value), 'ok');
+        return refresh();
+      }).catch(function (err) {
+        console.error('[PJ] 保存默认排序失败', err);
+        toast('保存默认排序失败', 'error');
+      });
   }
 
   function nameCompare(a, b) {
@@ -1797,6 +1837,7 @@
 
   function syncTempWatermark(el) {
     if (!el) return;
+    el.dataset.prevValue = el.value;
     if (el.dataset.placeholderHint === undefined && el.placeholder) {
       el.dataset.placeholderHint = el.placeholder;
     }
@@ -1815,6 +1856,42 @@
       if (el.dataset.placeholderHint) el.placeholder = el.dataset.placeholderHint;
       el.style.backgroundImage = '';
     }
+  }
+
+  // 空值且显示历史温度水印时，按水印值做一步加减；否则交给原生 number 控件
+  function stepWatermarkTemp(el, dir) {
+    var base = parseFloat(el.dataset.watermark);
+    if (isNaN(base)) return false;
+    var step = parseFloat(el.step) || 1;
+    var text = String(step);
+    var dot = text.indexOf('.');
+    var decimals = dot >= 0 ? text.length - dot - 1 : 0;
+    var factor = Math.pow(10, decimals);
+    var next = Math.round((base + dir * step) * factor) / factor;
+    var min = parseFloat(el.min);
+    var max = parseFloat(el.max);
+    if (!isNaN(min) && next < min) return false;
+    if (!isNaN(max) && next > max) return false;
+    el.value = String(next);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  }
+
+  function bindTempStepWatermark(el) {
+    if (!el) return;
+    el.dataset.prevValue = el.value;
+    el.addEventListener('focus', function () { el.dataset.prevValue = el.value; });
+    // 原生上下按钮 / 方向键 / 滚轮在空值时会先按 0 起跳；拦截后改用水印值做基准
+    el.addEventListener('beforeinput', function (e) {
+      if (e.inputType !== 'insertText') return;
+      if ((el.dataset.prevValue || '') !== '') return;
+      var step = parseFloat(el.step) || 1;
+      var data = parseFloat(e.data);
+      if (isNaN(data) || Math.abs(data) !== step) return;
+      if (isNaN(parseFloat(el.dataset.watermark))) return;
+      e.preventDefault();
+      stepWatermarkTemp(el, data > 0 ? 1 : -1);
+    });
   }
 
   function updateEnvRangeHint() {
@@ -2985,6 +3062,41 @@
     return photo.plantId ? [photo.plantId] : [];
   }
 
+  /* 原位补回：选择原图后按现有照片 id 重写 blobHash，保留日期/备注/关联，不新增重复记录 */
+  function repairPhotoFile(photo) {
+    if (!photo || !DB.canPhotos()) return;
+    var input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.addEventListener('change', function () {
+      var file = input.files && input.files[0];
+      if (!file) return;
+      PH.compress(file).then(function (res) {
+        return PH.hashKey(res.blob).then(function (hash) {
+          if (!hash) throw new Error('无法计算图片哈希');
+          return DB.savePhotoBlob({
+            hash: hash, mime: res.mime, w: res.w, h: res.h,
+            blob: res.blob, thumbBlob: res.thumbBlob,
+            createdAt: photo.createdAt || new Date().toISOString()
+          }).then(function () {
+            var ref = {};
+            Object.keys(photo).forEach(function (k) { if (k !== 'blobMissing') ref[k] = photo[k]; });
+            ref.blobHash = hash;
+            ref.exportedAt = ''; // 补回后需要重新备份
+            return DB.savePhotoRef(ref);
+          });
+        });
+      }).then(function () {
+        toast('已补回照片文件，日期与备注保持不变，请重新导出备份', 'ok');
+        refresh();
+      }).catch(function (err) {
+        console.error('[PJ] 补回照片文件失败', err);
+        toast('补回失败：' + (err && err.message ? err.message : err), 'error');
+      });
+    });
+    input.click();
+  }
+
   function renderPlantTimeline(plant) {
     var host = $('plantTimeline');
     clear(host);
@@ -3016,12 +3128,28 @@
 
       var card = mk('div', 'tl-card');
       var thumb = mk('div', 'tl-thumb');
-      var img = mk('img');
-      img.src = PH.urlOfPhoto(photo);
-      img.alt = photo.note || plant.name;
-      img.loading = 'lazy';
-      thumb.appendChild(img);
+      var photoUrl = PH.urlOfPhoto(photo);
+      if (!photoUrl) {
+        thumb.classList.add('is-missing');
+        thumb.appendChild(mk('div', 'thumb-missing', '⚠ 照片文件缺失 · 点击补回原图'));
+        thumb.title = '引用存在但文件本体丢失，点击选择原图原位补回';
+      } else {
+        var img = mk('img');
+        img.src = photoUrl;
+        img.alt = photo.note || plant.name;
+        img.loading = 'lazy';
+        img.addEventListener('error', function () {
+          thumb.classList.add('is-missing');
+          if (img.parentNode) img.parentNode.removeChild(img);
+          thumb.appendChild(mk('div', 'thumb-missing', '⚠ 照片文件缺失 · 点击补回原图'));
+        });
+        thumb.appendChild(img);
+      }
       thumb.addEventListener('click', function () {
+        if (photo.blobMissing || !PH.urlOfPhoto(photo)) {
+          repairPhotoFile(photo);
+          return;
+        }
         var asc = plantPhotos(plant.id);
         var idx = asc.findIndex(function (p) { return p.id === photo.id; });
         openLightbox(asc, idx < 0 ? 0 : idx, plant.id);
@@ -4074,7 +4202,7 @@
     // 非照片数据的导出统计：与照片的「上次导出 / 最后变化」对称
     var dataSync = $('dataSyncHint');
     if (dataSync) {
-      // 数据已全部导出时按钮置灰，与照片按钮保持一致
+      // 数据已全部导出时按钮置灰，改默认排序后恢复可点
       var exportDataBtn = $('btnExportData');
       var setDataBtn = function (upToDate) {
         if (!exportDataBtn) return;
@@ -5224,21 +5352,23 @@
       }
       var label = mode === 'data'
         ? '数据包'
-        : (mode === 'full' ? '完整备份' : (mode === 'photos' ? '新增照片包' : '全部照片包'));
+        : (mode === 'full' ? '完整备份' : (mode === 'photos' ? '照片包' : '全部照片包'));
+      var detail = '';
       if (res.target === 'dir') {
-        toast('已导出' + label + '到「' + (backupDirHandle && backupDirHandle.name) + '」：' + res.filename, 'ok');
+        toast('已导出' + label + detail + '到「' + (backupDirHandle && backupDirHandle.name) + '」：' + res.filename, 'ok');
       } else if (res.fallback) {
-        toast('固定目录写入失败，已改为浏览器下载；' + label + '完成：' + PH.formatBytes(res.size), 'warn');
+        toast('固定目录写入失败，已改为浏览器下载；' + label + detail + '完成：' + PH.formatBytes(res.size), 'warn');
       } else {
-        toast(label + '导出完成：' + PH.formatBytes(res.size), 'ok');
+        toast(label + detail + '导出完成：' + PH.formatBytes(res.size), 'ok');
       }
       syncExportBadge();
+      if (triggerBtn) triggerBtn.disabled = false;
       if (state.view === 'data') renderData();
     }).catch(function (err) {
       console.error('[PJ] 导出失败', err);
       toast('导出失败：' + (err && err.message ? err.message : err), 'error');
-    }).then(function () {
       if (triggerBtn) triggerBtn.disabled = false;
+      if (state.view === 'data') renderData();
     });
   }
 
@@ -5804,6 +5934,7 @@
         if (summary.withData) {
           parts.push('数据：植物 ' + summary.plants + '、地点 ' + (summary.locations || 0) +
             '、环境 ' + (summary.dailyEnv || 0) + ' 天、记录 ' + summary.logs + ' 条');
+          if (summary.sortDefaultsRestored) parts.push('含默认排序');
         }
         if (summary.withPhotos) {
           parts.push('照片：新增 ' + (summary.photosAdded || 0) + ' 张' +
@@ -7447,7 +7578,9 @@
     $('envDate').addEventListener('change', function () { fillEnvFields($('envDate').value, true); });
     ['envTempHigh', 'envTempLow'].forEach(function (id) {
       var el = $(id);
-      if (el) el.addEventListener('input', function () { syncTempWatermark(el); markEnvDirty('temp'); });
+      if (!el) return;
+      bindTempStepWatermark(el);
+      el.addEventListener('input', function () { syncTempWatermark(el); markEnvDirty('temp'); });
     });
     $('envSunRows').addEventListener('input', function () { markEnvDirty('sun'); });
     $('envSunRows').addEventListener('click', function () { markEnvDirty('sun'); });
@@ -7917,7 +8050,284 @@
     box.classList.toggle('is-error', !!isError);
   }
 
+  /* ================= 日期控件增强：点击默认聚焦并选中「日」 ================= */
+
+  function pad2Date(n) {
+    return n < 10 ? '0' + n : String(n);
+  }
+
+  function buildDateIso(y, mo, d, h, mi, kind) {
+    if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+    var dt = new Date(y, mo - 1, d);
+    if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return null;
+    var base = y + '-' + pad2Date(mo) + '-' + pad2Date(d);
+    if (kind === 'date') return base;
+    if (h === null || h === undefined || h < 0 || h > 23 || mi < 0 || mi > 59) return null;
+    return base + 'T' + pad2Date(h) + ':' + pad2Date(mi);
+  }
+
+  function parseDateDisplay(text, kind) {
+    var s = String(text === null || text === undefined ? '' : text).trim();
+    if (!s) return { empty: true, iso: '' };
+    var m;
+    if (kind === 'date') {
+      m = /^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})$/.exec(s);
+      if (!m) return null;
+      var iso = buildDateIso(Number(m[1]), Number(m[2]), Number(m[3]), null, null, 'date');
+      return iso ? { empty: false, iso: iso } : null;
+    }
+    m = /^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})[ T](\d{1,2}):(\d{2})(?::\d{2})?$/.exec(s);
+    if (!m) return null;
+    var iso2 = buildDateIso(Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4]), Number(m[5]), 'datetime-local');
+    return iso2 ? { empty: false, iso: iso2 } : null;
+  }
+
+  function isoToDateDisplay(iso, kind) {
+    if (!iso) return '';
+    var m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(String(iso));
+    if (!m) return '';
+    var out = m[1] + '/' + m[2] + '/' + m[3];
+    if (kind === 'datetime-local') out += ' ' + (m[4] || '00') + ':' + (m[5] || '00');
+    return out;
+  }
+
+  function enhanceDateControl(el) {
+    if (!el || el.dataset.dateProxy === '1') return;
+    var kind = el.type;
+    if (kind !== 'date' && kind !== 'datetime-local') return;
+    if (!el.parentNode) return;
+
+    var wrap = mk('span', 'date-field-wrap');
+    el.parentNode.insertBefore(wrap, el);
+
+    var valueDesc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+    function nativeGet() { return valueDesc.get.call(el); }
+    function nativeSet(v) { valueDesc.set.call(el, v); }
+
+    var proxy = mk('input', 'date-proxy-input');
+    proxy.type = 'text';
+    proxy.autocomplete = 'off';
+    proxy.spellcheck = false;
+    proxy.placeholder = kind === 'datetime-local' ? 'YYYY/MM/DD HH:mm' : 'YYYY/MM/DD';
+    proxy.title = (kind === 'datetime-local' ? '年/月/日 时:分' : '年/月/日') + '，点击默认选中「日」，也可点击年或月单独修改';
+    var aria = el.getAttribute('aria-label');
+    if (aria) proxy.setAttribute('aria-label', aria);
+    if (el.required) proxy.setAttribute('aria-required', 'true');
+    if (el.disabled) proxy.disabled = true;
+    if (el.readOnly) proxy.readOnly = true;
+
+    var btnEl = mk('button', 'date-picker-btn');
+    btnEl.type = 'button';
+    btnEl.tabIndex = -1;
+    btnEl.setAttribute('aria-label', '打开日历选择');
+    btnEl.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>';
+
+    wrap.appendChild(proxy);
+    wrap.appendChild(btnEl);
+    wrap.appendChild(el);
+
+    el.classList.add('date-native');
+    el.dataset.dateProxy = '1';
+    el.setAttribute('tabindex', '-1');
+    el.setAttribute('aria-hidden', 'true');
+
+    var syncingFromProxy = false;
+    var pointerDown = false;
+
+    function emitNative(type) {
+      syncingFromProxy = true;
+      try {
+        el.dispatchEvent(new Event(type, { bubbles: true }));
+      } finally {
+        syncingFromProxy = false;
+      }
+    }
+
+    function syncProxyFromNative() {
+      proxy.value = isoToDateDisplay(nativeGet(), kind);
+      proxy.classList.remove('is-invalid');
+    }
+
+    function selectDayPart() {
+      var v = proxy.value || '';
+      try {
+        if (v.length >= 10) proxy.setSelectionRange(8, 10);
+        else proxy.setSelectionRange(v.length, v.length);
+      } catch (err) { /* noop */ }
+    }
+
+    function commitValue(iso, emitEvents) {
+      if (nativeGet() === iso) return false;
+      nativeSet(iso);
+      if (emitEvents) {
+        // 与原生 date 控件一致：数值变化时立即触发 input + change，联动界面实时刷新（如城市天气自动带出）
+        emitNative('input');
+        emitNative('change');
+      }
+      return true;
+    }
+
+    // 保留原 input 的 value 读写（业务代码仍拿到 YYYY-MM-DD / YYYY-MM-DDTHH:mm），同时同步显示层
+    try {
+      Object.defineProperty(el, 'value', {
+        configurable: true,
+        enumerable: true,
+        get: function () { return valueDesc.get.call(el); },
+        set: function (v) {
+          valueDesc.set.call(el, v);
+          syncProxyFromNative();
+        }
+      });
+    } catch (err) { /* noop */ }
+
+    el.addEventListener('input', function () {
+      if (syncingFromProxy) return;
+      syncProxyFromNative();
+    });
+    el.addEventListener('change', function () {
+      if (syncingFromProxy) return;
+      syncProxyFromNative();
+    });
+
+    proxy.addEventListener('focus', function () {
+      // 键盘 Tab 聚焦时默认选中「日」；鼠标点击交给 click 判断（datetime-local 点时间区域时保留光标）
+      if (!pointerDown) selectDayPart();
+    });
+    proxy.addEventListener('mousedown', function () {
+      pointerDown = true;
+    });
+    proxy.addEventListener('mouseup', function () {
+      pointerDown = false;
+    });
+    proxy.addEventListener('click', function (ev) {
+      if (document.activeElement !== proxy) proxy.focus();
+      pointerDown = false;
+      var v = proxy.value || '';
+      var seg = 'day';
+      if (v.length >= 10) {
+        try {
+          var cs = window.getComputedStyle(proxy);
+          var ctx = window.__dateMeasureCtx || (window.__dateMeasureCtx = document.createElement('canvas').getContext('2d'));
+          ctx.font = cs.fontStyle + ' ' + cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+          var padLeft = parseFloat(cs.paddingLeft) || 0;
+          var x = ev.clientX - proxy.getBoundingClientRect().left - padLeft;
+          var w = function (n) { return ctx.measureText(v.slice(0, n)).width; };
+          var wYearEnd = w(4);
+          var wMonthStart = w(5);
+          var wMonthEnd = w(7);
+          var wDayStart = w(8);
+          var wDayEnd = w(10);
+          if (x >= 0 && x <= wYearEnd) seg = 'year';
+          else if (x >= wMonthStart && x <= wMonthEnd) seg = 'month';
+          else if (x >= wDayStart && x <= wDayEnd) seg = 'day';
+          else if (x > wDayEnd && kind === 'datetime-local' && v.length > 10) seg = 'time';
+          else seg = 'day';
+        } catch (err) { seg = 'day'; }
+      }
+      // datetime-local 点击「时:分」区域（或其后空白）时保留默认光标，方便修改时间
+      if (seg === 'time') return;
+      var range = seg === 'year' ? [0, Math.min(4, v.length)]
+        : (seg === 'month' ? [5, Math.min(7, v.length)] : [8, Math.min(10, v.length)]);
+      if (!v.length) range = [0, 0];
+      try { proxy.setSelectionRange(range[0], range[1]); } catch (err) { /* noop */ }
+    });
+    proxy.addEventListener('input', function () {
+      var parsed = parseDateDisplay(proxy.value, kind);
+      if (parsed === null) {
+        proxy.classList.add('is-invalid');
+        return;
+      }
+      proxy.classList.remove('is-invalid');
+      commitValue(parsed.empty ? '' : parsed.iso, true);
+    });
+    proxy.addEventListener('blur', function () {
+      var parsed = parseDateDisplay(proxy.value, kind);
+      if (parsed === null) {
+        // 非法输入：恢复为当前合法值，避免把无效文本带入业务逻辑
+        proxy.value = isoToDateDisplay(nativeGet(), kind);
+        proxy.classList.remove('is-invalid');
+      } else {
+        commitValue(parsed.empty ? '' : parsed.iso, true);
+        proxy.value = isoToDateDisplay(nativeGet(), kind);
+      }
+    });
+    proxy.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') return;
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      // 上/下键只调整当前选中的年/月/日单元，不干扰时:分编辑
+      var ss = proxy.selectionStart;
+      var se = proxy.selectionEnd;
+      if (ss === null || ss === undefined) return;
+      var seg = '';
+      if (ss === 0 && se === 4) seg = 'year';
+      else if (ss === 5 && se === 7) seg = 'month';
+      else if (ss === 8 && se === 10) seg = 'day';
+      else if (ss === se) {
+        if (ss <= 4) seg = 'year';
+        else if (ss <= 7) seg = 'month';
+        else if (ss <= 10) seg = 'day';
+      }
+      if (!seg) return;
+      var parsed = parseDateDisplay(proxy.value, kind);
+      if (!parsed || parsed.empty) return;
+      var m = /^(\d{4})-(\d{2})-(\d{2})(T\d{2}:\d{2})?/.exec(parsed.iso);
+      if (!m) return;
+      var delta = e.key === 'ArrowUp' ? 1 : -1;
+      var y = Number(m[1]);
+      var mo = Number(m[2]);
+      var d = Number(m[3]);
+      if (seg === 'day') {
+        var nd = new Date(y, mo - 1, d + delta);
+        y = nd.getFullYear();
+        mo = nd.getMonth() + 1;
+        d = nd.getDate();
+      } else if (seg === 'month') {
+        var nm = new Date(y, mo - 1 + delta, 1);
+        y = nm.getFullYear();
+        mo = nm.getMonth() + 1;
+        var dimM = new Date(y, mo, 0).getDate();
+        d = Math.min(d, dimM);
+      } else {
+        y += delta;
+        var dimY = new Date(y, mo, 0).getDate();
+        d = Math.min(d, dimY);
+      }
+      e.preventDefault();
+      var next = y + '-' + pad2Date(mo) + '-' + pad2Date(d) +
+        (kind === 'datetime-local' ? (m[4] || 'T00:00') : '');
+      proxy.value = isoToDateDisplay(next, kind);
+      if (commitValue(next, true)) proxy.classList.remove('is-invalid');
+      var r = seg === 'year' ? [0, 4] : (seg === 'month' ? [5, 7] : [8, 10]);
+      try { proxy.setSelectionRange(r[0], r[1]); } catch (err) { /* noop */ }
+    });
+
+    btnEl.addEventListener('click', function () {
+      try {
+        if (typeof el.showPicker === 'function') el.showPicker();
+        else { el.focus(); el.click(); }
+      } catch (err) {
+        try { el.focus(); el.click(); } catch (err2) { /* noop */ }
+      }
+    });
+
+    syncProxyFromNative();
+  }
+
+  function enhanceDateControls() {
+    // 触屏手机保留系统原生日历/滚轮选择器；桌面端统一用可选中「日」的代理输入框
+    try {
+      if (window.matchMedia &&
+          window.matchMedia('(pointer: coarse)').matches &&
+          !window.matchMedia('(any-pointer: fine)').matches) {
+        return;
+      }
+    } catch (err) { /* noop */ }
+    var list = document.querySelectorAll('input[type="date"], input[type="datetime-local"]');
+    Array.prototype.forEach.call(list, enhanceDateControl);
+  }
+
   function boot() {
+    enhanceDateControls();
     bindEvents();
     // 兜底：脚本都跑起来了但启动流程卡住（比如本地存储无响应）时，10 秒后给个明确提示
     var bootTimer = setTimeout(function () {

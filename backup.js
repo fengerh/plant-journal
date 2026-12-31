@@ -78,10 +78,12 @@
       global.PJDB.dumpAll(),
       global.PJDB.pendingPhotoStats().catch(function () { return { count: 0, total: 0, bytes: 0 }; }),
       global.PJDB.getPhotoUpdatedAt().catch(function () { return ''; }),
-      global.PJDB.getPhotoExportedAt().catch(function () { return ''; })
+      global.PJDB.getPhotoExportedAt().catch(function () { return ''; }),
+      global.PJDB.getMeta('sortDefaults').catch(function () { return null; })
     ]).then(function (all) {
       var data = all[0];
       var pending = all[1] || { count: 0, total: 0, bytes: 0 };
+      var sortDefaults = fullSortDefaults(all[4]);
       // 同一份文件可能被多张引用共用，体积只算一次
       var bytes = 0;
       var files = 0;
@@ -99,7 +101,8 @@
         cities: data.cities,
         cityWeather: data.cityWeather,
         dailyEnv: data.dailyEnv,
-        logs: data.logs
+        logs: data.logs,
+        sortDefaults: sortDefaults
       }).length + data.photos.length * 120;
       var withPhoto = Math.round((bytes + textBytes) * 1.37) + textBytes;
       var pendingBytes = Math.round((pending.bytes || 0) * 1.37) + (pending.count || 0) * 120;
@@ -118,7 +121,8 @@
         pendingPhotos: pending.count || 0,
         pendingPhotoBytes: pendingBytes,
         photoUpdatedAt: all[2] || '',
-        photoExportedAt: all[3] || ''
+        photoExportedAt: all[3] || '',
+        sortDefaults: sortDefaults
       };
     });
   }
@@ -135,7 +139,7 @@
     return 'full';
   }
 
-  /* kind: 'data' 数据包 | 'photos' 增量照片包 | 'photos-all' 全部照片包 | 'full' 全量 */
+  /* kind: 'data' 数据包（非照片全部数据+默认排序） | 'photos' 增量照片包（仅未导出的新增照片） | 'photos-all' 全部照片包 | 'full' 全量 */
   function buildBackup(kind, onProgress) {
     var mode = normalizeKind(kind);
     var photoOnly = mode === 'photos' || mode === 'photos-all';
@@ -148,7 +152,8 @@
       global.PJDB.getMeta('sortDefaults'),
       needPhotos ? global.PJDB.listPendingPhotos() : Promise.resolve([]),
       needPhotos ? global.PJDB.listPhotos() : Promise.resolve([]),
-      needPhotos ? global.PJDB.getPhotoUpdatedAt() : Promise.resolve('')
+      needPhotos ? global.PJDB.getPhotoUpdatedAt() : Promise.resolve(''),
+      needData ? global.PJDB.getMeta('sortDefaultsUpdatedAt').catch(function () { return ''; }) : Promise.resolve('')
     ]).then(function (all) {
       var data = all[0];
       var pendingPhotos = all[3] || [];
@@ -160,11 +165,15 @@
         app: APP_ID,
         schema: SCHEMA,
         kind: photoOnly ? 'photos' : mode,
+        scope: mode,
+        scopeLabel: SCOPE_LABEL[mode] || '',
+        includesSortDefaults: needData,
         exportedAt: new Date().toISOString(),
         dataUpdatedAt: needData ? (all[1] || '') : '',
         photoUpdatedAt: needPhotos ? (all[5] || '') : '',
         incremental: mode === 'photos',
-        sortDefaults: needData ? (cleanSortDefaults(all[2]) || { plant: 'name', location: 'name' }) : undefined,
+        sortDefaults: needData ? fullSortDefaults(all[2]) : undefined,
+        sortDefaultsUpdatedAt: needData ? (all[6] || '') : '',
         counts: {
           plants: needData ? data.plants.length : 0,
           locations: needData ? data.locations.length : 0,
@@ -175,7 +184,13 @@
           photos: photosToPack.length
         },
         plants: needData ? data.plants : [],
-        locations: needData ? data.locations : [],
+        // 导出的地点显式携带 isDefault（默认地点），未设置过的补 false
+        locations: needData ? data.locations.map(function (l) {
+          var o = {};
+          for (var k in l) { if (Object.prototype.hasOwnProperty.call(l, k)) o[k] = l[k]; }
+          o.isDefault = !!l.isDefault;
+          return o;
+        }) : [],
         cities: needData ? (data.cities || []) : [],
         cityWeather: needData ? (data.cityWeather || []) : [],
         dailyEnv: needData ? (data.dailyEnv || []) : [],
@@ -190,6 +205,7 @@
       }
 
       // 同一个文件可能被多张照片共用：按 blobHash 只序列化一次
+      var missingPhotos = [];
       var fileEntries = [];
       var fileKeys = {};
       photosToPack.forEach(function (p) {
@@ -222,6 +238,7 @@
             createdAt: p.createdAt || ''
           };
         });
+        payload.missingPhotos = missingPhotos;
         return payload;
       }
 
@@ -232,9 +249,16 @@
           var p = entry.photo;
           var hashPromise = p.blobHash ? Promise.resolve(p.blobHash) : global.PJPhoto.hashKey(p.blob);
           return hashPromise.then(function (hash) {
+            // 引用存在但文件本体已丢失：不写出空 data 的假文件，记录到 missingPhotos 供界面提示
+            if (!p.blob || !p.blob.size) {
+              missingPhotos.push({
+                id: p.id, note: p.note || '', takenAt: p.takenAt || '', blobHash: hash || p.blobHash || ''
+              });
+              return null;
+            }
             hashByKey[entry.key] = hash;
             return Promise.all([
-              p.blob ? global.PJPhoto.blobToBase64(p.blob) : Promise.resolve(''),
+              global.PJPhoto.blobToBase64(p.blob),
               p.thumbBlob ? global.PJPhoto.blobToBase64(p.thumbBlob) : Promise.resolve('')
             ]).then(function (res) {
               return {
@@ -249,7 +273,7 @@
             });
           });
         })).then(function (items) {
-          payload.photoBlobs = payload.photoBlobs.concat(items);
+          payload.photoBlobs = payload.photoBlobs.concat(items.filter(Boolean));
           index += CHUNK;
           if (onProgress) onProgress(Math.min(index, total), total);
           return yieldToMain().then(step);
@@ -321,6 +345,10 @@
         dataUpdatedAt: payload.dataUpdatedAt,
         photoUpdatedAt: payload.photoUpdatedAt,
         kind: mode,
+        scope: payload.scope,
+        scopeLabel: payload.scopeLabel,
+        includesSortDefaults: payload.includesSortDefaults,
+        sortDefaults: payload.sortDefaults || null,
         photoCount: payload.photos.length
       };
 
@@ -449,6 +477,22 @@
     if (typeof raw.location === 'string' && raw.location) out.location = raw.location.slice(0, 30);
     return (out.plant || out.location) ? out : null;
   }
+
+  // 导出/恢复时补齐两键，避免部分缺失导致另一侧回退不一致
+  function fullSortDefaults(raw) {
+    var c = cleanSortDefaults(raw) || {};
+    return {
+      plant: c.plant || 'name',
+      location: c.location || 'name'
+    };
+  }
+
+  var SCOPE_LABEL = {
+    data: '非照片全部数据（含默认排序），不含照片',
+    photos: '仅未导出的新增照片，不含文字数据与默认排序',
+    full: '非照片全部数据（含默认排序）与全部照片',
+    'photos-all': '全部照片，不含文字数据与默认排序'
+  };
 
   // 养护周期规则清洗：天数 0–365、温度 -20–60、最短 ≤ 最长、最多 6 档
   function cleanRule(raw) {
@@ -738,6 +782,7 @@
       logs: 0,
       photos: 0,
       photosAdded: 0,
+      photosRepaired: 0,
       photosSkipped: 0,
       skippedPlants: 0,
       skippedLocations: 0,
@@ -745,7 +790,9 @@
       skippedLogs: 0,
       skippedPhotos: 0,
       duplicated: 0,
-      photoUnsupported: false
+      photoUnsupported: false,
+      sortDefaults: null,
+      sortDefaultsRestored: false
     };
 
     // 只导入照片时不解析、也不写入任何文字数据
@@ -891,8 +938,10 @@
       });
 
       // 5) 照片：文件（photoBlobs）先写，引用后写；只补不删；导入的照片标记为已导出
-      var localPhotoIds = {};
-      (cur.photos || []).forEach(function (p) { localPhotoIds[p.id] = true; });
+      var localPhotoById = {};
+      (cur.photos || []).forEach(function (p) { if (p && p.id) localPhotoById[p.id] = p; });
+      var backupHashes = {};
+      (payload.photoBlobs || []).forEach(function (b) { if (b && b.hash) backupHashes[b.hash] = true; });
       var photoFiles = [];
       if (withPhotos) {
         (payload.photoBlobs || []).forEach(function (raw) {
@@ -905,7 +954,18 @@
           var p = normalizePhoto(raw, plantIds);
           if (p === 'NO_SUPPORT') { summary.photoUnsupported = true; return; }
           if (!p) { summary.skippedPhotos += 1; return; }
-          if (localPhotoIds[p.id]) { summary.photosSkipped += 1; return; }
+          var localPhoto = localPhotoById[p.id];
+          if (localPhoto) {
+            // 本地引用还在但文件缺失时，允许用备份中的有效哈希修复这条引用
+            if (withPhotos && localPhoto.blobMissing &&
+              ((p.blobHash && backupHashes[p.blobHash]) || p.blob)) {
+              photos.push(p);
+              summary.photosRepaired += 1;
+            } else {
+              summary.photosSkipped += 1;
+            }
+            return;
+          }
           if (!p.exportedAt) p.exportedAt = nowIso;
           if (!p.createdAt) p.createdAt = nowIso;
           photos.push(p);
@@ -975,10 +1035,24 @@
         return global.PJDB.setDataExportedAt(importDataTime || nowIso).catch(function () { return null; });
       }).then(function () {
         if (!withData) return null;
-        // 默认排序偏好随备份迁移；老备份没有该字段时保留本机设置
+        // 默认排序偏好随数据包迁移；老备份没有该字段时保留本机设置；部分缺失的键与本机现有设置合并，不丢另一侧
         var prefs = cleanSortDefaults(payload.sortDefaults);
         if (!prefs) return null;
-        return global.PJDB.setMeta('sortDefaults', prefs).catch(function () { return null; });
+        return global.PJDB.getMeta('sortDefaults').then(function (localPrefs) {
+          var merged = fullSortDefaults(payload.sortDefaults);
+          if (localPrefs && typeof localPrefs.plant === 'string' && localPrefs.plant && !prefs.plant) merged.plant = localPrefs.plant;
+          if (localPrefs && typeof localPrefs.location === 'string' && localPrefs.location && !prefs.location) merged.location = localPrefs.location;
+          var sortStamp = (typeof payload.sortDefaultsUpdatedAt === 'string' && timeOf(payload.sortDefaultsUpdatedAt))
+            ? payload.sortDefaultsUpdatedAt
+            : (payload.dataUpdatedAt || nowIso);
+          return global.PJDB.setMeta('sortDefaults', merged)
+            .then(function () { return global.PJDB.setMeta('sortDefaultsUpdatedAt', sortStamp); })
+            .then(function () {
+              summary.sortDefaults = merged;
+              summary.sortDefaultsRestored = true;
+            })
+            .catch(function () { return null; });
+        });
       }).then(function () {
         // 导入的照片已在包内，记录一次「已导出」时间，避免立刻又被算作待导出
         if (!withPhotos || !photos.length) return null;
